@@ -2,4 +2,4 @@
 - [x] Import uploaded frontend and preserve existing screen behavior.
 - [x] Apply unified paper, ink and gently scattered controls to all screens.
 - [x] Verify characters, page layouts and main interactions.
-- [ ] Replace Yuni and Rei with uploaded paper illustrations for all eight moods and verify their display.
+- [x] Replace Yuni and Rei with uploaded paper illustrations for all eight moods and verify their display.
