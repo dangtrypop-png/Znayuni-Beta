@@ -245,7 +245,7 @@ body { background: var(--paper-edge); }
 .book-heading h1 { font:400 54px/1.15 var(--font-display); margin:8px 0 2px; position:relative; width:fit-content; rotate:-2deg; }
 .book-heading h1::after {content:'';height:5px; background:var(--primary); position:absolute; bottom:2px;left:0;right:4px;z-index:-1;rotate:1deg;}
 .book-heading h1 i {font-size:36px;font-style:normal;}
-.heading-star { position:absolute;right:-43px;top:-4px;color:var(--primary);font:36px var(--font-sans);rotate:12deg; }
+.heading-star { position:absolute;left:6px;bottom:-30px;color:var(--primary);font:36px var(--font-sans);rotate:12deg; }
 .chapter-label {font-size:12px;color:var(--muted-foreground);}
 .home-main { flex:1; min-height:280px; padding-top:16px; justify-content:center; }
 .speech { align-self:flex-start; max-width:85%; padding:13px 19px; background:var(--cream); border:1.5px solid var(--foreground); border-radius:14px 16px 12px 5px; box-shadow:var(--paper-shadow); rotate:-3deg; margin-left:8px; }
