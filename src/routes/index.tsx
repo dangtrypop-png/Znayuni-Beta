@@ -194,7 +194,7 @@ function Home({ teacher, mood, bubble, name, average, count, level, streak, menu
         </div></>}
       </div>
     </header>
-    <div className="book-heading" translate="no"><span className="book-kicker">ТВОЯ ИСТОРИЯ ЗНАНИЙ</span><h1><span>Знаюни</span><br /><br /><span className="heading-star" aria-hidden="true">✳</span></h1></div>
+    <div className="book-heading" translate="no"><span className="book-kicker">ТВОЯ ИСТОРИЯ ЗНАНИЙ</span><h1><span>Знаюни</span><span className="heading-star" aria-hidden="true">✳</span></h1></div>
     <main className="home-main">
       <div key={bubble} className="speech pop"><p>{bubble}</p><i /></div>
       <Button variant="bare" size="bare" className="character-stage" aria-label={`Потрогать ${name}`} onClick={() => { setJump((j) => j + 1); onTap(); }}>
