@@ -1,24 +1,345 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { ArrowLeft, ArrowUp, Check, ChevronRight, Flag, Flame, History, LogOut, MoreHorizontal, Paperclip, RotateCcw, Settings, Sparkles, Star, X, BookOpen, UserRound, TrendingUp } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
-// No head() here: the home route inherits title/description/og/twitter from
-// __root.tsx, and ships no og:image so serve-time hosting can inject the
-// project's social preview (explicit og:image or latest screenshot).
+import { Button } from "@/components/ui/button";
+import { characterImages, type Mood, type Teacher } from "@/lib/characters";
+import { BADGES, LEVEL_TITLES, badgeDone, emptyProgress, levelOf, levelProgress, totalTopics, touchStreak, withBadges, type Badge, type Progress } from "@/lib/progress";
+import badgeAceAsset from "@/assets/badges/ace.png.asset.json";
+const badgeAce = badgeAceAsset.url;
+import badgeAce5Asset from "@/assets/badges/ace5.png.asset.json";
+const badgeAce5 = badgeAce5Asset.url;
+import badgeFirstAsset from "@/assets/badges/first.png.asset.json";
+const badgeFirst = badgeFirstAsset.url;
+import badgeHalfAsset from "@/assets/badges/half.png.asset.json";
+const badgeHalf = badgeHalfAsset.url;
+import badgeLegendAsset from "@/assets/badges/legend.png.asset.json";
+const badgeLegend = badgeLegendAsset.url;
+import badgeMarathonAsset from "@/assets/badges/marathon.png.asset.json";
+const badgeMarathon = badgeMarathonAsset.url;
+import badgeReiAsset from "@/assets/badges/rei.png.asset.json";
+const badgeRei = badgeReiAsset.url;
+import badgeTenAsset from "@/assets/badges/ten.png.asset.json";
+const badgeTen = badgeTenAsset.url;
+import badgeWeekAsset from "@/assets/badges/week.png.asset.json";
+const badgeWeek = badgeWeekAsset.url;
+import badgeYuniAsset from "@/assets/badges/yuni.png.asset.json";
+const badgeYuni = badgeYuniAsset.url;
+
+const badgeArt: Record<string, string> = {
+  first: badgeFirst, yuni: badgeYuni, rei: badgeRei, ace: badgeAce, ace5: badgeAce5,
+  week: badgeWeek, ten: badgeTen, marathon: badgeMarathon, half: badgeHalf, legend: badgeLegend,
+};
+
 export const Route = createFileRoute("/")({
-  component: Index,
+  head: () => ({
+    meta: [
+      { title: "Юни и Рэй — учиться живо" },
+      { name: "description", content: "Персональный учитель, который объясняет темы, тренирует и помогает расти." },
+      { property: "og:title", content: "Юни и Рэй — учиться живо" },
+      { property: "og:description", content: "Разбирай новые темы, проходи короткие экзамены и следи за прогрессом." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
+    ],
+  }),
+  component: App,
 });
 
-// IMPORTANT: Replace this placeholder. See ./README.md for routing conventions.
-function Index() {
+type Screen = "home" | "chat" | "quiz" | "result" | "history" | "settings" | "profile";
+type Reward = { xp: number; up: boolean; level: number; badges: Badge[] };
+type Message = { from: "user" | "teacher"; text: string; image?: string | undefined };
+
+const questions = [
+  { text: "Чему равно ½ + ½?", answers: ["¼", "1", "2"], correct: 1, hint: "Две половины составляют целое." },
+  { text: "Сколько будет ¾ от 20?", answers: ["12", "15", "16"], correct: 1, hint: "Раздели 20 на 4 и умножь на 3." },
+  { text: "Какая дробь равна 0,5?", answers: ["½", "⅓", "⅕"], correct: 0, hint: "Половина — это пять десятых." },
+];
+
+const teacherCopy = {
+  yuni: { name: "Юни", greetings: ["Рад тебя видеть!", "Привет! Что изучаем?", "Готов к новой теме?"], taps: ["Хи-хи, щекотно!", "Я тут!", "Давай учиться!", "Ты молодец!"] },
+  rei: { name: "Рэй", greetings: ["Юху, ты здесь!", "Привет-привет!", "Погнали учиться!"], taps: ["Эй, это я!", "Ха-ха!", "Вперёд к пятёрке!", "Я в форме!"] },
+};
+const idle: { mood: Mood; text: string }[] = [
+  { mood: "sing", text: "♪ Ла-ла-ла…" }, { mood: "eat", text: "Ням-ням…" }, { mood: "nails", text: "Хм-м-м…" },
+];
+const examples = ["Дроби", "Скорость в физике", "Времена в английском"];
+const pick = <T,>(a: [T, ...T[]] | T[]): T => { const value = a[Math.floor(Math.random() * a.length)]; if (value === undefined) throw new Error("Empty selection"); return value; };
+const fmt = (n: number) => n.toFixed(1).replace(".", ",");
+
+function detectSubject(t: string) {
+  const s = t.toLowerCase();
+  if (/дроб|числ|урав|матем|процент|алгебр|геометр/.test(s)) return "math";
+  if (/физик|скорост|сил|энерг/.test(s)) return "physics";
+  if (/англ|english|времен|present|past/.test(s)) return "english";
+  return null;
+}
+
+function App() {
+  const [screen, setScreen] = useState<Screen>("home");
+  const [teacher, setTeacher] = useState<Teacher>("yuni");
+  const [mood, setMood] = useState<Mood>("wait");
+  const [bubble, setBubble] = useState("");
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [typing, setTyping] = useState(false);
+  const [solved, setSolved] = useState(0);
+  const [questionIndex, setQuestionIndex] = useState(0);
+  const [selected, setSelected] = useState<number | null>(null);
+  const [checked, setChecked] = useState(false);
+  const [score, setScore] = useState(0);
+  const [sound, setSound] = useState(true);
+  const [detail, setDetail] = useState("steps");
+  const [dark, setDark] = useState(false);
+  const [historyItems, setHistoryItems] = useState<{ topic: string; score: number; date: string }[]>([]);
+  const [progress, setProgress] = useState<Progress>(emptyProgress);
+  const [reward, setReward] = useState<Reward | null>(null);
+  const [topic, setTopic] = useState("Новая тема");
+
+  useEffect(() => {
+    try {
+      const s = JSON.parse(localStorage.getItem("yuni-rei-state") || "{}");
+      if (s.teacher) setTeacher(s.teacher);
+      if (typeof s.sound === "boolean") setSound(s.sound);
+      if (s.detail) setDetail(s.detail);
+      if (typeof s.dark === "boolean") setDark(s.dark);
+      if (Array.isArray(s.history)) setHistoryItems(s.history);
+      setProgress(touchStreak({ ...emptyProgress, ...(s.progress || {}) }));
+    } catch { setProgress(touchStreak(emptyProgress)); }
+  }, []);
+  useEffect(() => { if (progress.last) localStorage.setItem("yuni-rei-state", JSON.stringify({ teacher, sound, detail, dark, history: historyItems, progress })); }, [teacher, sound, detail, dark, historyItems, progress]);
+  useEffect(() => { document.documentElement.classList.toggle("dark", dark); }, [dark]);
+  useEffect(() => { setBubble(pick(teacherCopy[teacher].greetings)); setMood("wait"); }, [teacher]);
+
+  const copy = teacherCopy[teacher];
+  const level = levelOf(progress.xp);
+  const average = useMemo(() => historyItems.length ? fmt(historyItems.reduce((s, i) => s + i.score, 0) / historyItems.length) : "—", [historyItems]);
+
+  const say = (text: string, m: Mood, back = 1600) => { setBubble(text); setMood(m); if (back) window.setTimeout(() => setMood("wait"), back); };
+  function go(next: Screen) { setMenuOpen(false); setScreen(next); }
+
+  function teacherReply(text: string, delay = 900) {
+    setTyping(true);
+    window.setTimeout(() => { setTyping(false); setMessages((o) => [...o, { from: "teacher", text }]); }, delay);
+  }
+
+  function send(text: string, image?: string) {
+    const clean = text.trim();
+    if (!clean && !image) return;
+    setMessages((o) => [...o, { from: "user", text: clean || "Фото задания", image }]);
+    const isAnswer = /^\s*-?\d+([.,]\d+)?\s*$/.test(clean) && messages.some((m) => m.text.includes("Задача"));
+    if (isAnswer) {
+      const ok = clean.replace(",", ".") === "15";
+      if (ok) { setSolved((v) => v + 1); say("Верно! Ура!", "happy"); teacherReply("Верно! ¾ от 20 — это 15. Можешь начинать экзамен, флажок справа."); }
+      else { say("Ой, не то…", "sad"); teacherReply("Почти. Подсказка: раздели 20 на 4, затем умножь на 3. Попробуй ещё раз."); }
+      return;
+    }
+    const subject = image ? "math" : detectSubject(clean);
+    if (!subject) { say("Хм-м?", "listen", 0); teacherReply("Не совсем понял предмет. Это математика, физика или английский?"); return; }
+    if (!messages.length) setTopic(clean || "Задание с фото");
+    say("Ясно!", "happy");
+    teacherReply(`Отлично, разбираем «${clean || "задание с фото"}». Главная идея: дробь показывает, сколько частей целого мы взяли. ¾ — это три части из четырёх.`);
+    window.setTimeout(() => teacherReply("Задача: сколько будет ¾ от 20? Напиши ответ числом.", 700), 1100);
+  }
+
+  function checkAnswer() {
+    if (selected === null) return;
+    setChecked(true);
+    if (selected === questions[questionIndex]?.correct) { setScore((v) => v + 1); say("Точно!", "happy"); } else say("Ой…", "sad");
+  }
+  function nextQuestion() {
+    if (questionIndex === questions.length - 1) {
+      const gained = 40 + score * 20;
+      const before = levelOf(progress.xp);
+      const { next, fresh } = withBadges({ ...progress, xp: progress.xp + gained, perfect: progress.perfect + (score === questions.length ? 1 : 0), byTeacher: { ...progress.byTeacher, [teacher]: progress.byTeacher[teacher] + 1 } });
+      const after = levelOf(next.xp);
+      setProgress(next);
+      setReward({ xp: gained, up: after > before, level: after, badges: fresh });
+      setHistoryItems((items) => [{ topic, score: Math.round((score / questions.length) * 50) / 10, date: new Date().toLocaleDateString("ru-RU", { day: "numeric", month: "short" }) }, ...items]);
+      go("result"); return;
+    }
+    setQuestionIndex((v) => v + 1); setSelected(null); setChecked(false); setMood("wait");
+  }
+
   return (
-    <div
-      className="flex min-h-screen items-center justify-center"
-      style={{ backgroundColor: "#fcfbf8" }}
-    >
-      <img
-        data-lovable-blank-page-placeholder="REMOVE_THIS"
-        src="https://cdn.gpteng.co/blank-app-v1.svg"
-        alt="Your app will live here!"
-      />
+    <div className="app-shell">
+      <div className="phone-frame">
+        {screen === "home" && <Home teacher={teacher} mood={mood} bubble={bubble} name={copy.name} average={average} count={historyItems.length} level={level} streak={progress.streak} menuOpen={menuOpen} setMenuOpen={setMenuOpen}
+          onTap={() => say(pick(copy.taps), "happy", 1200)}
+          startTopic={() => { setMessages([]); setSolved(0); setTopic("Новая тема"); setBubble(pick(copy.greetings)); setMood("listen"); go("chat"); }} go={go} />}
+        {screen === "chat" && <Chat teacher={teacher} mood={mood} setMood={setMood} bubble={bubble} setBubble={setBubble} messages={messages} typing={typing} solved={solved} send={send} go={go}
+          early={() => { say("Рано!", "sad"); teacherReply("Рано, сначала разберём тему.", 400); }}
+          startQuiz={() => { setQuestionIndex(0); setSelected(null); setChecked(false); setScore(0); setMood("wait"); go("quiz"); }} />}
+        {screen === "quiz" && <Quiz teacher={teacher} mood={mood} index={questionIndex} selected={selected} checked={checked} setSelected={setSelected} checkAnswer={checkAnswer} nextQuestion={nextQuestion} go={go} />}
+        {screen === "result" && <Result teacher={teacher} score={score} reward={reward} go={go} />}
+        {screen === "history" && <HistoryScreen items={historyItems} average={average} go={go} />}
+        {screen === "profile" && <ProfileScreen progress={progress} items={historyItems} average={average} go={go} />}
+        {screen === "settings" && <SettingsScreen teacher={teacher} setTeacher={setTeacher} sound={sound} setSound={setSound} detail={detail} setDetail={setDetail} dark={dark} setDark={setDark} reset={() => { setHistoryItems([]); setProgress(touchStreak(emptyProgress)); }} go={go} />}
+      </div>
     </div>
   );
+}
+
+function Home({ teacher, mood, bubble, name, average, count, level, streak, menuOpen, setMenuOpen, onTap, startTopic, go }: { teacher: Teacher; mood: Mood; bubble: string; name: string; average: string; count: number; level: number; streak: number; menuOpen: boolean; setMenuOpen: (v: boolean) => void; onTap: () => void; startTopic: () => void; go: (s: Screen) => void }) {
+  const [jump, setJump] = useState(0);
+  return <section className="screen home-screen">
+    <header className="topbar entrance">
+      <Button variant="bare" size="bare" aria-label="Профиль" className={`lvl-avatar lvl-${level}`} onClick={() => go("profile")}>{name[0]}<em>{level}</em></Button>
+      <div className="streak"><Flame size={16} fill="currentColor"/><strong>{streak}</strong><span>{streak === 1 ? "день" : streak < 5 ? "дня" : "дней"}</span></div>
+      <div className="menu-wrap">
+        <Button size="icon" variant="soft" aria-label="Открыть меню" onClick={() => setMenuOpen(!menuOpen)}><MoreHorizontal /></Button>
+        {menuOpen && <><div className="menu-scrim" onClick={() => setMenuOpen(false)} /><div className="quick-menu">
+          <Button variant="bare" size="bare" onClick={() => go("profile")}><UserRound size={18}/><span>Профиль</span><ChevronRight size={16}/></Button>
+          <Button variant="bare" size="bare" onClick={() => go("history")}><History size={18}/><span>История</span><ChevronRight size={16}/></Button>
+          <Button variant="bare" size="bare" onClick={() => go("settings")}><Settings size={18}/><span>Настройки</span><ChevronRight size={16}/></Button>
+        </div></>}
+      </div>
+    </header>
+    <div className="book-heading"><span className="book-kicker">ТВОЯ ИСТОРИЯ ЗНАНИЙ</span><h1>Юни <i>и</i> Рэй<span className="heading-star" aria-hidden="true">✳</span></h1><span className="chapter-label">Новая страница — каждый день</span></div>
+    <main className="home-main">
+      <div key={bubble} className="speech pop"><p>{bubble}</p><i /></div>
+      <Button variant="bare" size="bare" className="character-stage" aria-label={`Потрогать ${name}`} onClick={() => { setJump((j) => j + 1); onTap(); }}>
+        <div className="character-sketch" aria-hidden="true"><span>✧</span><span>✳</span><i/><b/></div>
+        <img key={jump} className={`character ${jump ? "jump" : "breathing"}`} src={characterImages[teacher][mood]} alt={`${name}, ваш учитель`} draggable={false} />
+      </Button>
+    </main>
+    <footer className="home-footer entrance entrance-two">
+      <div className="chips">
+        <Button variant="bare" size="bare" className="chip" onClick={() => go("history")}><BookOpen size={16}/><strong>{count}</strong><span>тем</span></Button>
+        <Button variant="bare" size="bare" className="chip" onClick={() => go("history")}><Star size={16}/><strong>{average}</strong><span>оценка</span></Button>
+      </div>
+      <Button variant="primary" size="lg" className="w-full press" onClick={startTopic}>Новая тема <span className="cta-arrow"><ChevronRight size={20}/></span></Button>
+      <div className="page-colophon"><span>ЮНИ И РЭЙ</span><span>01 / УЧИМСЯ</span></div>
+    </footer>
+  </section>;
+}
+
+function BackHeader({ title, onBack, action }: { title: string; onBack: () => void; action?: React.ReactNode }) {
+  return <header className="page-header"><Button variant="soft" size="icon" onClick={onBack} aria-label="Назад"><ArrowLeft/></Button><h1>{title}</h1><div className="header-action">{action}</div></header>;
+}
+
+function Chat({ teacher, mood, setMood, bubble, setBubble, messages, typing, solved, send, go, early, startQuiz }: { teacher: Teacher; mood: Mood; setMood: (m: Mood) => void; bubble: string; setBubble: (s: string) => void; messages: Message[]; typing: boolean; solved: number; send: (t: string, img?: string) => void; go: (s: Screen) => void; early: () => void; startQuiz: () => void }) {
+  const [text, setText] = useState("");
+  const [image, setImage] = useState<string>();
+  const [shake, setShake] = useState(0);
+  const [confirm, setConfirm] = useState(false);
+  const feed = useRef<HTMLDivElement>(null);
+  const file = useRef<HTMLInputElement>(null);
+  const ready = solved > 0;
+
+  useEffect(() => { feed.current?.scrollTo({ top: feed.current.scrollHeight, behavior: "smooth" }); }, [messages, typing]);
+  useEffect(() => {
+    const t = window.setTimeout(() => { const i = pick(idle); setMood(i.mood); setBubble(i.text); }, 9000);
+    return () => window.clearTimeout(t);
+  }, [messages, text, setMood, setBubble]);
+
+  function submit(t = text) { send(t, image); setText(""); setImage(undefined); }
+
+  return <section className={`screen chat-screen tone-${teacher}`}>
+    <BackHeader title={teacherCopy[teacher].name} onBack={() => go("home")} />
+    <div className="teacher-card">
+      <img src={characterImages[teacher][mood]} alt="Учитель" />
+      <div key={bubble} className="card-bubble pop">{bubble}</div>
+    </div>
+    <div className="messages" ref={feed}>
+      {!messages.length && <div className="empty-chips">{examples.map((e, i) => <Button variant="bare" size="bare" key={e} className="chip entrance" style={{ animationDelay: `${i * 60}ms` }} onClick={() => submit(e)}>{e}</Button>)}</div>}
+      {messages.map((m, i) => {
+        const first = m.from === "teacher" && messages[i - 1]?.from !== "teacher";
+        return <div key={i} className={`row ${m.from}`}>
+          {m.from === "teacher" && (first ? <img className="mini-avatar" src={characterImages[teacher].happy} alt="" /> : <span className="mini-avatar" />)}
+          <div className={`message ${m.from}`}>{m.image && <img className="msg-img" src={m.image} alt="Фото задания" />}{m.text}</div>
+        </div>;
+      })}
+      {typing && <div className="row teacher"><img className="mini-avatar" src={characterImages[teacher].happy} alt="" /><div className="message teacher typing"><i/><i/><i/></div></div>}
+    </div>
+    <div className="composer-wrap">
+      {image && <div className="attach-preview pop"><img src={image} alt="Превью" /><Button variant="bare" size="bare" onClick={() => setImage(undefined)} aria-label="Убрать фото"><X size={14}/></Button></div>}
+      <form className="composer" onSubmit={(e) => { e.preventDefault(); submit(); }}>
+        <input ref={file} type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) setImage(URL.createObjectURL(f)); e.target.value = ""; }} />
+        <Button variant="bare" size="bare" type="button" className="round-btn" aria-label="Прикрепить фото" onClick={() => file.current?.click()}><Paperclip size={19}/></Button>
+        <div className="field">
+          <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Сообщение" aria-label="Сообщение" />
+          {(text.trim() || image) && <Button variant="bare" size="bare" type="submit" className="send pop" aria-label="Отправить"><ArrowUp size={18}/></Button>}
+        </div>
+        <Button variant="bare" size="bare" type="button" key={shake} className={`round-btn exam ${ready ? "ready" : ""} ${shake ? "shake" : ""}`} aria-label="Начать экзамен"
+          onClick={() => { if (ready) setConfirm(true); else { setShake((s) => s + 1); early(); } }}><Flag size={18}/></Button>
+      </form>
+    </div>
+    {confirm && <Sheet title="Начать экзамен?" text="Три вопроса по теме. Подсказок не будет." ok="Начать" onOk={() => { setConfirm(false); startQuiz(); }} onCancel={() => setConfirm(false)} />}
+  </section>;
+}
+
+function Sheet({ title, text, ok, danger, onOk, onCancel }: { title: string; text: string; ok: string; danger?: boolean; onOk: () => void; onCancel: () => void }) {
+  return <div className="sheet-scrim" onClick={onCancel}><div className="sheet" onClick={(e) => e.stopPropagation()}>
+    <i className="grabber" /><h2>{title}</h2><p>{text}</p>
+    <Button variant={danger ? "danger" : "primary"} size="lg" className="w-full" onClick={onOk}>{ok}</Button>
+    <Button variant="ghost" size="lg" className="w-full" onClick={onCancel}>Отмена</Button>
+  </div></div>;
+}
+
+function Quiz({ teacher, mood, index, selected, checked, setSelected, checkAnswer, nextQuestion, go }: { teacher: Teacher; mood: Mood; index: number; selected: number | null; checked: boolean; setSelected: (v: number) => void; checkAnswer: () => void; nextQuestion: () => void; go: (s: Screen) => void }) {
+  const question = questions[index];
+  if (!question) return null;
+  return <section className="screen quiz-screen">
+    <div className="quiz-top"><Button size="icon" variant="ghost" onClick={() => go("chat")} aria-label="Закрыть"><X/></Button><div className="progress"><i style={{ width: `${((index + 1) / questions.length) * 100}%` }}/></div><span>{index + 1}/{questions.length}</span></div>
+    <div className="quiz-character"><img src={characterImages[teacher][mood]} alt="Учитель" /></div>
+    <main key={index} className="quiz-body screen"><span className="eyebrow">Экзамен</span><h1>{question.text}</h1><div className="answers">
+      {question.answers.map((answer, ai) => {
+        const ok = checked && ai === question.correct;
+        const bad = checked && selected === ai && !ok;
+        return <Button variant="bare" size="bare" key={answer} className={`answer ${selected === ai ? "selected" : ""} ${ok ? "correct" : ""} ${bad ? "wrong shake" : ""}`} onClick={() => !checked && setSelected(ai)}><span>{String.fromCharCode(65 + ai)}</span>{answer}{ok && <Check size={20}/>}</Button>;
+      })}
+    </div>{checked && <div className="feedback entrance"><strong>{selected === question.correct ? "Точно!" : "Почти."}</strong><span>{question.hint}</span></div>}</main>
+    <footer className="sticky-action"><Button variant="primary" size="lg" className="w-full press" disabled={selected === null} onClick={checked ? nextQuestion : checkAnswer}>{checked ? (index === questions.length - 1 ? "Результат" : "Дальше") : "Проверить"}</Button></footer>
+  </section>;
+}
+
+function Result({ teacher, score, reward, go }: { teacher: Teacher; score: number; reward: Reward | null; go: (s: Screen) => void }) {
+  const mark = fmt(Math.round((score / questions.length) * 50) / 10);
+  return <section className="screen result-screen"><div className="result-burst"><Star/><Star/><Sparkles/></div><img className="result-character" src={characterImages[teacher][score >= 2 ? "happy" : "sad"]} alt="Результат"/><span className="eyebrow">Тема завершена</span><h1>{score >= 2 ? "Вот это мощно!" : "Уже ближе"}</h1><div className="score-ring"><strong>{mark}</strong><span>из 5</span></div><p>{score} правильных из {questions.length}. Каждый шаг делает следующую тему легче.</p>
+    {reward && <div className={`reward reward-notes lvl-${reward.level}`}>
+      <div className="reward-note xp-note"><Sparkles size={18}/><span><b>+{reward.xp} XP</b> за эту тему</span></div>
+      {reward.up && <div className="reward-note level-note" style={{ animationDelay: "120ms" }}><TrendingUp size={18}/><span><b>Уровень {reward.level}</b> · {LEVEL_TITLES[reward.level - 1]}</span></div>}
+      {reward.badges.map((b, i) => <div key={b.id} className="reward-sticker" style={{ animationDelay: `${240 + i * 120}ms` }}><img src={badgeArt[b.id]} alt=""/><span>Новая наклейка<br/><b>{b.name}</b></span></div>)}
+    </div>}
+    <div className="result-actions"><Button variant="primary" size="lg" onClick={() => go("home")}>На главную</Button><Button variant="soft" size="lg" onClick={() => go("profile")}>Профиль</Button></div></section>;
+}
+
+function ProfileScreen({ progress, items, average, go }: { progress: Progress; items: { topic: string; score: number; date: string }[]; average: string; go: (s: Screen) => void }) {
+  const { lvl, pct, left } = levelProgress(progress.xp);
+  const earned = BADGES.filter((b) => badgeDone(b, progress)).length;
+  return <section className="screen content-screen notebook-screen"><BackHeader title="Мой блокнот" onBack={() => go("home")} /><main className={`content-body notebook lvl-${lvl}`}>
+    <div className="notebook-holes" aria-hidden="true"><i/><i/><i/><i/><i/><i/></div>
+    <div className="profile-head notebook-cover">
+      <span className="tape tape-top" aria-hidden="true" />
+      <div className={`emblem lvl-${lvl}`} style={{ ["--pct" as string]: pct }}><div><small>УРОВЕНЬ</small><strong>{lvl}</strong></div></div>
+      <div className="level-copy"><span>Сейчас ты</span><h2>{LEVEL_TITLES[lvl - 1]}</h2><p>{left ? `${progress.xp} XP · ещё ${left} до нового уровня` : `${progress.xp} XP · вершина достигнута`}</p></div>
+      <div className="xp-sketch"><div className="xp-bar"><i style={{ width: `${pct}%` }}/></div><b>{pct}%</b></div>
+    </div>
+    <div className="stat-grid">
+      {[[totalTopics(progress), "тем пройдено"], [progress.maxStreak, "макс. стрик"], [progress.streak, "стрик сейчас"], [average, "средняя оценка"]].map(([v, l], i) => <div key={l as string} className={`stat note note-${i + 1}`} style={{ animationDelay: `${i * 50}ms` }}><strong>{v}</strong><span>{l}</span></div>)}
+    </div>
+    <div className="pencil-title"><h3>История тем</h3><span>{items.length} записей</span></div>
+    <div className="history-paper">{items.length ? items.slice(0, 5).map((item, i) => <article className="history-row entrance" style={{ animationDelay: `${i * 50}ms` }} key={`${item.date}-${i}`}><div className="history-check"><Check/></div><div><strong>{item.topic}</strong><span>{item.date}</span></div><b>{fmt(item.score)}</b></article>) : <div className="empty-state"><Sparkles/><p>Здесь появится твоя первая запись после темы.</p></div>}</div>
+    <div className="pencil-title sticker-title"><h3>Коллекция наклеек</h3><span>{earned}/{BADGES.length}</span></div>
+    <div className="badge-grid">{BADGES.map((b, i) => { const done = badgeDone(b, progress); const [v, g] = b.goal(progress); return <div key={b.id} className={`badge sticker-${i + 1} ${done ? "earned" : "locked"}`} style={{ animationDelay: `${i * 40}ms` }}><div className="sticker-art"><img src={badgeArt[b.id]} alt={b.name}/>{!done && <span className="lock-mark">?</span>}</div><strong>{b.name}</strong><small>{done ? "Получено" : `${Math.min(v, g)}/${g} · ${b.desc}`}</small></div>; })}</div>
+  </main></section>;
+}
+
+function HistoryScreen({ items, average, go }: { items: { topic: string; score: number; date: string }[]; average: string; go: (s: Screen) => void }) {
+  return <section className="screen content-screen"><BackHeader title="История" onBack={() => go("home")} action={<div className="mini-score"><Star size={15} fill="currentColor"/>{average}</div>}/><main className="content-body"><div className="history-lead"><span className="eyebrow">Твой ритм</span><h2>{items.length ? "Ты уже в движении" : "Первый результат впереди"}</h2><div className="week-bars">{[42,68,51,82,62,90,73].map((h, i) => <i key={i} style={{ height: `${h}%`, animationDelay: `${i * 50}ms` }} />)}</div></div><div className="section-title"><h3>Последние темы</h3><span>{items.length}</span></div>{items.length ? items.map((item, i) => <article className="history-row entrance" style={{ animationDelay: `${i * 50}ms` }} key={`${item.date}-${i}`}><div className="history-icon"><Check/></div><div><strong>{item.topic}</strong><span>{item.date}</span></div><b>{fmt(item.score)}</b></article>) : <div className="empty-state"><Sparkles/><p>Заверши первую тему, и здесь появится твой прогресс.</p></div>}</main></section>;
+}
+
+function SettingsScreen({ teacher, setTeacher, sound, setSound, detail, setDetail, dark, setDark, reset, go }: { teacher: Teacher; setTeacher: (v: Teacher) => void; sound: boolean; setSound: (v: boolean) => void; detail: string; setDetail: (v: string) => void; dark: boolean; setDark: (v: boolean) => void; reset: () => void; go: (s: Screen) => void }) {
+  const [ask, setAsk] = useState<"reset" | "logout" | null>(null);
+  return <section className="screen content-screen"><BackHeader title="Настройки" onBack={() => go("home")} /><main className="content-body settings-body">
+    <div className="setting-group"><label>Тема</label><div className="segmented">{[[false, "Светлая"], [true, "Тёмная"]].map(([v, l]) => <Button variant="bare" size="bare" key={String(v)} className={dark === v ? "active" : ""} onClick={() => setDark(v as boolean)}>{l as string}</Button>)}</div></div>
+    <div className="setting-group"><label>Учитель</label><div className="teacher-picker">{(["yuni", "rei"] as Teacher[]).map((t) => <Button variant="bare" size="bare" key={t} className={teacher === t ? "active" : ""} onClick={() => setTeacher(t)}><img src={characterImages[t].happy} alt=""/><span>{teacherCopy[t].name}</span>{teacher === t && <Check className="tick"/>}</Button>)}</div></div>
+    <div className="setting-group"><label>Как объяснять</label><div className="segmented vertical">{[["short","Коротко"],["detailed","Подробно"],["steps","Шаг за шагом"]].map(([v, l]) => <Button variant="bare" size="bare" key={v} className={detail === v ? "active" : ""} onClick={() => setDetail(v ?? "steps")}>{l}{detail === v && <Check size={18}/>}</Button>)}</div></div>
+    <div className="setting-row"><div><strong>Звуки и реакции</strong><span>Делают занятия живее</span></div><Button variant="bare" size="bare" className={`switch ${sound ? "on" : ""}`} onClick={() => setSound(!sound)} aria-label="Переключить звук"><i/></Button></div>
+    <Button variant="danger" size="lg" onClick={() => setAsk("reset")}><RotateCcw size={19}/>Сбросить прогресс</Button>
+    <Button variant="ghost" size="lg" onClick={() => setAsk("logout")}><LogOut size={19}/>Выйти из аккаунта</Button>
+  </main>
+  {ask === "reset" && <Sheet danger title="Сбросить прогресс?" text="История и оценки удалятся. Это нельзя отменить." ok="Сбросить" onOk={() => { reset(); setAsk(null); }} onCancel={() => setAsk(null)} />}
+  {ask === "logout" && <Sheet danger title="Выйти из аккаунта?" text="Настройки останутся на этом устройстве." ok="Выйти" onOk={() => { setAsk(null); go("home"); }} onCancel={() => setAsk(null)} />}
+  </section>;
 }
