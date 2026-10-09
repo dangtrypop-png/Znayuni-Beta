@@ -11,4 +11,5 @@
 
 - Keep the uploaded app as one mobile-first React experience with internal screen state; this preserves its existing navigation and learning flow.
 - Define the paper-comic visual system in src/styles.css and expose controls through shared Button variants; this keeps every screen consistent.
-- Preserve the uploaded frontend's existing device-local demo behavior without adding backend integrations; this task changes presentation only.
+- Keep demo data in React state only, including onboarding and learning progress; no persistence or backend integrations are needed for this interface prototype.
+- Keep onboarding in a shared frontend component within the existing internal-screen experience; this makes the ordered setup flow independent of learning screens.
