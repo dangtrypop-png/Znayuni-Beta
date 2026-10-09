@@ -289,3 +289,22 @@ body { background: var(--paper-edge); }
 @media(max-width:360px){.home-screen{padding-left:36px;padding-right:22px;}.book-heading h1{font-size:48px;}.content-body,.notebook{padding-left:36px;padding-right:20px;}.notebook-cover{grid-template-columns:88px minmax(0,1fr);gap:10px;}.emblem{width:82px;height:95px;}.sticker-art{width:105px;height:106px;}.chip{padding:8px 10px;}.teacher-picker{gap:12px;}}
 @media(max-height:740px){.home-screen{gap:12px;padding-top:18px;}.book-heading{padding-top:0;}.book-heading h1{font-size:44px;}.home-main{min-height:240px;padding-top:8px;}.character-stage{min-height:190px;max-height:250px;}.character{max-height:240px;}.home-footer{gap:18px;}.speech{padding:10px 16px;}.speech p{font-size:19px;}.quiz-character{height:115px;}.quiz-character img{height:130px;}.quiz-body h1{font-size:30px;}.answers{gap:15px;}.answer{height:52px;}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important;}}
+
+/* Setup pages reuse the existing book material and scattered controls. */
+.onboarding-counter{font-size:12px;color:var(--muted-foreground);white-space:nowrap;}
+.onboarding-screen .segmented button.active{color:var(--primary-foreground);}
+.onboarding-body{display:flex;flex-direction:column;gap:24px;flex:1;}
+.onboarding-intro h2{font:400 36px/1.15 var(--font-display);margin:8px 0 0;rotate:-2deg;}
+.onboarding-mascots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));height:180px;align-items:end;}
+.onboarding-mascots img{width:100%;height:175px;object-fit:contain;filter:drop-shadow(3px 6px 0 var(--ink-soft));}
+.onboarding-mascots img:nth-child(2){rotate:3deg;translate:0 10px;}
+.onboarding-form{display:flex;flex-direction:column;gap:30px;}
+.onboarding-field{display:flex;flex-direction:column;gap:10px;font:400 24px var(--font-display);}
+.onboarding-field input{width:100%;min-width:0;height:52px;padding:12px 14px;background:var(--cream);color:var(--foreground);border:1.5px solid var(--border);border-radius:5px;box-shadow:var(--paper-shadow);font:400 16px var(--font-sans);}
+.onboarding-field input:focus-visible{outline:3px solid var(--ring);outline-offset:3px;}
+.onboarding-field input::placeholder{color:var(--muted-foreground);}
+.onboarding-field:nth-child(2){rotate:1deg;}
+.onboarding-next{width:calc(100% - 8px);align-self:flex-end;justify-content:space-between;rotate:-1.6deg;margin-top:8px;}
+.onboarding-companion{width:100%;height:140px;object-fit:contain;}
+.demo-profile h2{font:400 30px var(--font-display);margin:0;overflow-wrap:anywhere;}
+.demo-profile p{color:var(--muted-foreground);font-size:14px;overflow-wrap:anywhere;}
