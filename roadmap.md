@@ -5,6 +5,6 @@
 - [x] Replace Yuni and Rei with uploaded paper illustrations for all eight moods and verify their display.
 
 # Interface-only onboarding
-- [ ] Add registration → name and mascot → explanation and theme → home.
-- [ ] Connect profile and menu to in-memory demo data without external services.
-- [ ] Test the ordered flow and verify existing styling and theme selection.
+- [x] Add registration → name and mascot → explanation and theme → home.
+- [x] Connect profile and menu to in-memory demo data without external services.
+- [x] Test the ordered flow and verify existing styling and theme selection.
