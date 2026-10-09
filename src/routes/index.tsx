@@ -3,6 +3,7 @@ import { ArrowLeft, ArrowUp, Check, ChevronRight, Flag, Flame, History, LogOut, 
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { Onboarding, explanationOptions, type DemoProfile } from "@/components/onboarding";
 import { characterImages, type Mood, type Teacher } from "@/lib/characters";
 import { BADGES, LEVEL_TITLES, badgeDone, emptyProgress, levelOf, levelProgress, totalTopics, touchStreak, withBadges, type Badge, type Progress } from "@/lib/progress";
 import badgeAceAsset from "@/assets/badges/ace.png.asset.json";
@@ -75,6 +76,7 @@ function detectSubject(t: string) {
 }
 
 function App() {
+  const [profile, setProfile] = useState<DemoProfile | null>(null);
   const [screen, setScreen] = useState<Screen>("home");
   const [teacher, setTeacher] = useState<Teacher>("yuni");
   const [mood, setMood] = useState<Mood>("wait");
@@ -95,18 +97,7 @@ function App() {
   const [reward, setReward] = useState<Reward | null>(null);
   const [topic, setTopic] = useState("Новая тема");
 
-  useEffect(() => {
-    try {
-      const s = JSON.parse(localStorage.getItem("yuni-rei-state") || "{}");
-      if (s.teacher) setTeacher(s.teacher);
-      if (typeof s.sound === "boolean") setSound(s.sound);
-      if (s.detail) setDetail(s.detail);
-      if (typeof s.dark === "boolean") setDark(s.dark);
-      if (Array.isArray(s.history)) setHistoryItems(s.history);
-      setProgress(touchStreak({ ...emptyProgress, ...(s.progress || {}) }));
-    } catch { setProgress(touchStreak(emptyProgress)); }
-  }, []);
-  useEffect(() => { if (progress.last) localStorage.setItem("yuni-rei-state", JSON.stringify({ teacher, sound, detail, dark, history: historyItems, progress })); }, [teacher, sound, detail, dark, historyItems, progress]);
+  useEffect(() => { setProgress(touchStreak(emptyProgress)); }, []);
   useEffect(() => { document.documentElement.classList.toggle("dark", dark); }, [dark]);
   useEffect(() => { setBubble(pick(teacherCopy[teacher].greetings)); setMood("wait"); }, [teacher]);
 
@@ -116,6 +107,7 @@ function App() {
 
   const say = (text: string, m: Mood, back = 1600) => { setBubble(text); setMood(m); if (back) window.setTimeout(() => setMood("wait"), back); };
   function go(next: Screen) { setMenuOpen(false); setScreen(next); }
+  function logout() { setProfile(null); setScreen("home"); setMenuOpen(false); setMessages([]); }
 
   function teacherReply(text: string, delay = 900) {
     setTyping(true);
@@ -163,6 +155,7 @@ function App() {
   return (
     <div className="app-shell">
       <div className="phone-frame">
+        {!profile ? <Onboarding teacher={teacher} setTeacher={setTeacher} detail={detail} setDetail={setDetail} dark={dark} setDark={setDark} onComplete={(value) => { setProfile(value); go("home"); }} /> : <>
         {screen === "home" && <Home teacher={teacher} mood={mood} bubble={bubble} name={copy.name} average={average} count={historyItems.length} level={level} streak={progress.streak} menuOpen={menuOpen} setMenuOpen={setMenuOpen}
           onTap={() => say(pick(copy.taps), "happy", 1200)}
           startTopic={() => { setMessages([]); setSolved(0); setTopic("Новая тема"); setBubble(pick(copy.greetings)); setMood("listen"); go("chat"); }} go={go} />}
@@ -172,8 +165,9 @@ function App() {
         {screen === "quiz" && <Quiz teacher={teacher} mood={mood} index={questionIndex} selected={selected} checked={checked} setSelected={setSelected} checkAnswer={checkAnswer} nextQuestion={nextQuestion} go={go} />}
         {screen === "result" && <Result teacher={teacher} score={score} reward={reward} go={go} />}
         {screen === "history" && <HistoryScreen items={historyItems} average={average} go={go} />}
-        {screen === "profile" && <ProfileScreen progress={progress} items={historyItems} average={average} go={go} />}
-        {screen === "settings" && <SettingsScreen teacher={teacher} setTeacher={setTeacher} sound={sound} setSound={setSound} detail={detail} setDetail={setDetail} dark={dark} setDark={setDark} reset={() => { setHistoryItems([]); setProgress(touchStreak(emptyProgress)); }} go={go} />}
+        {screen === "profile" && <ProfileScreen profile={profile} progress={progress} items={historyItems} average={average} go={go} />}
+        {screen === "settings" && <SettingsScreen teacher={teacher} setTeacher={setTeacher} sound={sound} setSound={setSound} detail={detail} setDetail={setDetail} dark={dark} setDark={setDark} logout={logout} reset={() => { setHistoryItems([]); setProgress(touchStreak(emptyProgress)); }} go={go} />}
+        </>}
       </div>
     </div>
   );
@@ -304,10 +298,11 @@ function Result({ teacher, score, reward, go }: { teacher: Teacher; score: numbe
     <div className="result-actions"><Button variant="primary" size="lg" onClick={() => go("home")}>На главную</Button><Button variant="soft" size="lg" onClick={() => go("profile")}>Профиль</Button></div></section>;
 }
 
-function ProfileScreen({ progress, items, average, go }: { progress: Progress; items: { topic: string; score: number; date: string }[]; average: string; go: (s: Screen) => void }) {
+function ProfileScreen({ profile, progress, items, average, go }: { profile: DemoProfile; progress: Progress; items: { topic: string; score: number; date: string }[]; average: string; go: (s: Screen) => void }) {
   const { lvl, pct, left } = levelProgress(progress.xp);
   const earned = BADGES.filter((b) => badgeDone(b, progress)).length;
   return <section className="screen content-screen notebook-screen"><BackHeader title="Мой блокнот" onBack={() => go("home")} /><main className={`content-body notebook lvl-${lvl}`}>
+    <div className="demo-profile"><h2>{profile.name}</h2><p>{profile.email}</p></div>
     <div className="notebook-holes" aria-hidden="true"><i/><i/><i/><i/><i/><i/></div>
     <div className="profile-head notebook-cover">
       <span className="tape tape-top" aria-hidden="true" />
@@ -329,17 +324,17 @@ function HistoryScreen({ items, average, go }: { items: { topic: string; score: 
   return <section className="screen content-screen"><BackHeader title="История" onBack={() => go("home")} action={<div className="mini-score"><Star size={15} fill="currentColor"/>{average}</div>}/><main className="content-body"><div className="history-lead"><span className="eyebrow">Твой ритм</span><h2>{items.length ? "Ты уже в движении" : "Первый результат впереди"}</h2><div className="week-bars">{[42,68,51,82,62,90,73].map((h, i) => <i key={i} style={{ height: `${h}%`, animationDelay: `${i * 50}ms` }} />)}</div></div><div className="section-title"><h3>Последние темы</h3><span>{items.length}</span></div>{items.length ? items.map((item, i) => <article className="history-row entrance" style={{ animationDelay: `${i * 50}ms` }} key={`${item.date}-${i}`}><div className="history-icon"><Check/></div><div><strong>{item.topic}</strong><span>{item.date}</span></div><b>{fmt(item.score)}</b></article>) : <div className="empty-state"><Sparkles/><p>Заверши первую тему, и здесь появится твой прогресс.</p></div>}</main></section>;
 }
 
-function SettingsScreen({ teacher, setTeacher, sound, setSound, detail, setDetail, dark, setDark, reset, go }: { teacher: Teacher; setTeacher: (v: Teacher) => void; sound: boolean; setSound: (v: boolean) => void; detail: string; setDetail: (v: string) => void; dark: boolean; setDark: (v: boolean) => void; reset: () => void; go: (s: Screen) => void }) {
+function SettingsScreen({ teacher, setTeacher, sound, setSound, detail, setDetail, dark, setDark, reset, logout, go }: { teacher: Teacher; setTeacher: (v: Teacher) => void; sound: boolean; setSound: (v: boolean) => void; detail: string; setDetail: (v: string) => void; dark: boolean; setDark: (v: boolean) => void; reset: () => void; logout: () => void; go: (s: Screen) => void }) {
   const [ask, setAsk] = useState<"reset" | "logout" | null>(null);
   return <section className="screen content-screen"><BackHeader title="Настройки" onBack={() => go("home")} /><main className="content-body settings-body">
     <div className="setting-group"><label>Тема</label><div className="segmented">{[[false, "Светлая"], [true, "Тёмная"]].map(([v, l]) => <Button variant="bare" size="bare" key={String(v)} className={dark === v ? "active" : ""} onClick={() => setDark(v as boolean)}>{l as string}</Button>)}</div></div>
     <div className="setting-group"><label>Учитель</label><div className="teacher-picker">{(["yuni", "rei"] as Teacher[]).map((t) => <Button variant="bare" size="bare" key={t} className={teacher === t ? "active" : ""} onClick={() => setTeacher(t)}><img src={characterImages[t].happy} alt=""/><span>{teacherCopy[t].name}</span>{teacher === t && <Check className="tick"/>}</Button>)}</div></div>
-    <div className="setting-group"><label>Как объяснять</label><div className="segmented vertical">{[["short","Коротко"],["detailed","Подробно"],["steps","Шаг за шагом"]].map(([v, l]) => <Button variant="bare" size="bare" key={v} className={detail === v ? "active" : ""} onClick={() => setDetail(v ?? "steps")}>{l}{detail === v && <Check size={18}/>}</Button>)}</div></div>
+    <div className="setting-group"><label>Как объяснять</label><div className="segmented vertical">{explanationOptions.map(([v, l]) => <Button variant="bare" size="bare" key={v} aria-pressed={detail === v} className={detail === v ? "active" : ""} onClick={() => setDetail(v)}>{l}{detail === v && <Check size={18}/>}</Button>)}</div></div>
     <div className="setting-row"><div><strong>Звуки и реакции</strong><span>Делают занятия живее</span></div><Button variant="bare" size="bare" className={`switch ${sound ? "on" : ""}`} onClick={() => setSound(!sound)} aria-label="Переключить звук"><i/></Button></div>
     <Button variant="danger" size="lg" onClick={() => setAsk("reset")}><RotateCcw size={19}/>Сбросить прогресс</Button>
     <Button variant="ghost" size="lg" onClick={() => setAsk("logout")}><LogOut size={19}/>Выйти из аккаунта</Button>
   </main>
   {ask === "reset" && <Sheet danger title="Сбросить прогресс?" text="История и оценки удалятся. Это нельзя отменить." ok="Сбросить" onOk={() => { reset(); setAsk(null); }} onCancel={() => setAsk(null)} />}
-  {ask === "logout" && <Sheet danger title="Выйти из аккаунта?" text="Настройки останутся на этом устройстве." ok="Выйти" onOk={() => { setAsk(null); go("home"); }} onCancel={() => setAsk(null)} />}
+  {ask === "logout" && <Sheet danger title="Выйти из аккаунта?" text="Ты вернёшься к регистрации." ok="Выйти" onOk={() => { setAsk(null); logout(); }} onCancel={() => setAsk(null)} />}
   </section>;
 }
