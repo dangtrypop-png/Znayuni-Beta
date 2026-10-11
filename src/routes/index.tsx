@@ -5,7 +5,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Onboarding, explanationOptions, type DemoProfile } from "@/components/onboarding";
 import { characterImages, type Mood, type Teacher } from "@/lib/characters";
-import { BADGES, LEVEL_TITLES, badgeDone, emptyProgress, levelOf, levelProgress, totalTopics, touchStreak, withBadges, type Badge, type Progress } from "@/lib/progress";
+import { BADGES, LEVEL_TITLES, badgeDone, emptyProgress, levelOf, levelProgress, type Badge, type Progress } from "@/lib/progress";
+import { supabase } from "@/integrations/supabase/client";
+import { awardStickers, completeExam, loadAnswers, loadState, resetProgress, updateProfile, type AnswerRow, type CloudState, type ExamRow, type ProfileRow } from "@/lib/cloud";
+import { averageScore, daysWord, isoDay, weekMarks } from "@/lib/rules";
 import badgeAceAsset from "@/assets/badges/ace.png.asset.json";
 const badgeAce = badgeAceAsset.url;
 import badgeAce5Asset from "@/assets/badges/ace5.png.asset.json";
@@ -46,8 +49,8 @@ export const Route = createFileRoute("/")({
   component: App,
 });
 
-type Screen = "home" | "chat" | "quiz" | "result" | "history" | "settings" | "profile";
-type Reward = { xp: number; up: boolean; level: number; badges: Badge[] };
+type Screen = "home" | "chat" | "quiz" | "result" | "streak" | "history" | "exam" | "settings" | "profile";
+type Reward = { xp: number; score: number; streak: number; last: string; grew: boolean; up: boolean; level: number; badges: Badge[] };
 type Message = { from: "user" | "teacher"; text: string; image?: string | undefined };
 
 const questions = [
@@ -325,7 +328,7 @@ function Sheet({ title, text, ok, danger, onOk, onCancel }: { title: string; tex
   </div></div>;
 }
 
-function Quiz({ teacher, mood, index, selected, checked, setSelected, checkAnswer, nextQuestion, go }: { teacher: Teacher; mood: Mood; index: number; selected: number | null; checked: boolean; setSelected: (v: number) => void; checkAnswer: () => void; nextQuestion: () => void; go: (s: Screen) => void }) {
+function Quiz({ teacher, mood, index, selected, checked, saving, setSelected, checkAnswer, nextQuestion, go }: { teacher: Teacher; mood: Mood; index: number; selected: number | null; checked: boolean; saving: boolean; setSelected: (v: number) => void; checkAnswer: () => void; nextQuestion: () => void; go: (s: Screen) => void }) {
   const question = questions[index];
   if (!question) return null;
   return <section className="screen quiz-screen">
@@ -338,24 +341,41 @@ function Quiz({ teacher, mood, index, selected, checked, setSelected, checkAnswe
         return <Button variant="bare" size="bare" key={answer} className={`answer ${selected === ai ? "selected" : ""} ${ok ? "correct" : ""} ${bad ? "wrong shake" : ""}`} onClick={() => !checked && setSelected(ai)}><span>{String.fromCharCode(65 + ai)}</span>{answer}{ok && <Check size={20}/>}</Button>;
       })}
     </div>{checked && <div className="feedback entrance"><strong>{selected === question.correct ? "Точно!" : "Почти."}</strong><span>{question.hint}</span></div>}</main>
-    <footer className="sticky-action"><Button variant="primary" size="lg" className="w-full press" disabled={selected === null} onClick={checked ? nextQuestion : checkAnswer}>{checked ? (index === questions.length - 1 ? "Результат" : "Дальше") : "Проверить"}</Button></footer>
+    <footer className="sticky-action"><Button variant="primary" size="lg" className="w-full press" disabled={selected === null || saving} onClick={checked ? nextQuestion : checkAnswer}>{saving ? "Сохраняем…" : checked ? (index === questions.length - 1 ? "Результат" : "Дальше") : "Проверить"}</Button></footer>
   </section>;
 }
 
-function Result({ teacher, score, reward, go }: { teacher: Teacher; score: number; reward: Reward | null; go: (s: Screen) => void }) {
-  const mark = fmt(Math.round((score / questions.length) * 50) / 10);
-  return <section className="screen result-screen"><div className="result-burst"><Star/><Star/><Sparkles/></div><img className="result-character" src={characterImages[teacher][score >= 2 ? "happy" : "sad"]} alt="Результат"/><span className="eyebrow">Тема завершена</span><h1>{score >= 2 ? "Вот это мощно!" : "Уже ближе"}</h1><div className="score-ring"><strong>{mark}</strong><span>из 5</span></div><p>{score} правильных из {questions.length}. Каждый шаг делает следующую тему легче.</p>
-    {reward && <div className={`reward reward-notes lvl-${reward.level}`}>
-      <div className="reward-note xp-note"><Sparkles size={18}/><span><b>+{reward.xp} XP</b> за эту тему</span></div>
-      {reward.up && <div className="reward-note level-note" style={{ animationDelay: "120ms" }}><TrendingUp size={18}/><span><b>Уровень {reward.level}</b> · {LEVEL_TITLES[reward.level - 1]}</span></div>}
-      {reward.badges.map((b, i) => <div key={b.id} className="reward-sticker" style={{ animationDelay: `${240 + i * 120}ms` }}><img src={badgeArt[b.id]} alt=""/><span>Новая наклейка<br/><b>{b.name}</b></span></div>)}
-    </div>}
-    <div className="result-actions"><Button variant="primary" size="lg" onClick={() => go("home")}>На главную</Button><Button variant="soft" size="lg" onClick={() => go("profile")}>Профиль</Button></div></section>;
+function Result({ teacher, reward, next }: { teacher: Teacher; reward: Reward; next: () => void }) {
+  const good = reward.score >= 4;
+  return <section className="screen result-screen celebrate"><div className="result-burst"><Star/><Star/><Sparkles/></div>
+    <img className="result-character celebrate-mascot" src={characterImages[teacher][reward.score >= 3 ? "happy" : "sad"]} alt="Результат"/>
+    <span className="eyebrow">Тема завершена</span><h1>{good ? "Вот это мощно!" : reward.score === 3 ? "Хороший шаг!" : "Уже ближе"}</h1>
+    <div className="result-stats">
+      <div className="result-stat reveal" style={{ animationDelay: "500ms" }}><Sparkles size={20}/><strong>+{reward.xp}</strong><span>XP</span></div>
+      <div className="result-stat reveal" style={{ animationDelay: "900ms" }}><Star size={20}/><strong>{reward.score}</strong><span>оценка</span></div>
+    </div>
+    <div className="result-actions"><Button variant="primary" size="lg" className="w-full press" onClick={next}>Дальше <ChevronRight size={20}/></Button></div></section>;
 }
 
-function ProfileScreen({ profile, progress, items, average, go }: { profile: DemoProfile; progress: Progress; items: { topic: string; score: number; date: string }[]; average: string; go: (s: Screen) => void }) {
+function StreakScreen({ teacher, reward, next }: { teacher: Teacher; reward: Reward; next: () => void }) {
+  const marks = weekMarks(isoDay(new Date()), reward.last, reward.streak);
+  return <section className="screen result-screen streak-screen">
+    <div className="streak-scene"><img className="streak-mascot celebrate-mascot" src={characterImages[teacher].happy} alt=""/><div className="paper-flame" aria-hidden="true"><Flame fill="currentColor"/></div></div>
+    <div className="streak-count reveal" style={{ animationDelay: "400ms" }}><strong>{reward.streak}</strong><span>{daysWord(reward.streak)} подряд</span></div>
+    <p>{reward.grew ? "Огонёк разгорелся! Возвращайся завтра." : "Сегодня огонёк уже горит — так держать!"}</p>
+    <div className="week-row">{marks.map((m, i) => <div key={m.label} className={`week-day reveal ${m.done ? "done" : ""} ${m.today ? "today" : ""}`} style={{ animationDelay: `${700 + i * 80}ms` }}><i>{m.done ? <Flame size={16} fill="currentColor"/> : null}</i><span>{m.label}</span></div>)}</div>
+    <div className="result-actions"><Button variant="primary" size="lg" className="w-full press" onClick={next}>На главную</Button></div></section>;
+}
+
+const dateOf = (s: string) => new Date(s).toLocaleDateString("ru-RU", { day: "numeric", month: "short" });
+
+function ExamRowView({ e, i, open }: { e: ExamRow; i: number; open: (e: ExamRow) => void }) {
+  return <Button variant="bare" size="bare" className="history-row entrance" style={{ animationDelay: `${i * 50}ms` }} onClick={() => open(e)}><div className="history-icon"><Check/></div><div><strong>{e.topic_name}</strong><span>{dateOf(e.created_at)}</span></div><b>{e.score}</b></Button>;
+}
+
+function ProfileScreen({ profile, progress, items, average, studied, go, open }: { profile: DemoProfile; progress: Progress; items: ExamRow[]; average: string; studied: number; go: (s: Screen) => void; open: (e: ExamRow) => void }) {
   const { lvl, pct, left } = levelProgress(progress.xp);
-  const earned = BADGES.filter((b) => badgeDone(b, progress)).length;
+  const earned = BADGES.filter((b) => progress.badges.includes(b.id)).length;
   return <section className="screen content-screen notebook-screen"><BackHeader title="Мой блокнот" onBack={() => go("home")} /><main className={`content-body notebook lvl-${lvl}`}>
     <div className="demo-profile"><h2>{profile.name}</h2><p>{profile.email}</p></div>
     <div className="notebook-holes" aria-hidden="true"><i/><i/><i/><i/><i/><i/></div>
@@ -366,22 +386,35 @@ function ProfileScreen({ profile, progress, items, average, go }: { profile: Dem
       <div className="xp-sketch"><div className="xp-bar"><i style={{ width: `${pct}%` }}/></div><b>{pct}%</b></div>
     </div>
     <div className="stat-grid">
-      {[[totalTopics(progress), "тем пройдено"], [progress.maxStreak, "макс. стрик"], [progress.streak, "стрик сейчас"], [average, "средняя оценка"]].map(([v, l], i) => <div key={l as string} className={`stat note note-${i + 1}`} style={{ animationDelay: `${i * 50}ms` }}><strong>{v}</strong><span>{l}</span></div>)}
+      {[[studied, "тем изучено"], [progress.maxStreak, "макс. стрик"], [progress.streak, "стрик сейчас"], [average, "средняя оценка"]].map(([v, l], i) => <div key={l as string} className={`stat note note-${i + 1}`} style={{ animationDelay: `${i * 50}ms` }}><strong>{v}</strong><span>{l}</span></div>)}
     </div>
-    <div className="pencil-title"><h3>История тем</h3><span>{items.length} записей</span></div>
-    <div className="history-paper">{items.length ? items.slice(0, 5).map((item, i) => <article className="history-row entrance" style={{ animationDelay: `${i * 50}ms` }} key={`${item.date}-${i}`}><div className="history-check"><Check/></div><div><strong>{item.topic}</strong><span>{item.date}</span></div><b>{fmt(item.score)}</b></article>) : <div className="empty-state"><Sparkles/><p>Здесь появится твоя первая запись после темы.</p></div>}</div>
+    <div className="pencil-title"><h3>История экзаменов</h3><span>{items.length} записей</span></div>
+    <div className="history-paper">{items.length ? items.slice(0, 5).map((e, i) => <ExamRowView key={e.id} e={e} i={i} open={open}/>) : <div className="empty-state"><Sparkles/><p>Здесь появится твоя первая запись после темы.</p></div>}</div>
     <div className="pencil-title sticker-title"><h3>Коллекция наклеек</h3><span>{earned}/{BADGES.length}</span></div>
-    <div className="badge-grid">{BADGES.map((b, i) => { const done = badgeDone(b, progress); const [v, g] = b.goal(progress); return <div key={b.id} className={`badge sticker-${i + 1} ${done ? "earned" : "locked"}`} style={{ animationDelay: `${i * 40}ms` }}><div className="sticker-art"><img src={badgeArt[b.id]} alt={b.name}/>{!done && <span className="lock-mark">?</span>}</div><strong>{b.name}</strong><small>{done ? "Получено" : `${Math.min(v, g)}/${g} · ${b.desc}`}</small></div>; })}</div>
+    <div className="badge-grid">{BADGES.map((b, i) => { const done = progress.badges.includes(b.id); const [v, g] = b.goal(progress); return <div key={b.id} className={`badge sticker-${i + 1} ${done ? "earned" : "locked"}`} style={{ animationDelay: `${i * 40}ms` }}><div className="sticker-art"><img src={badgeArt[b.id]} alt={b.name}/>{!done && <span className="lock-mark">?</span>}</div><strong>{b.name}</strong><small>{done ? "Получено" : `${Math.min(v, g)}/${g} · ${b.desc}`}</small></div>; })}</div>
   </main></section>;
 }
 
-function HistoryScreen({ items, average, go }: { items: { topic: string; score: number; date: string }[]; average: string; go: (s: Screen) => void }) {
-  return <section className="screen content-screen"><BackHeader title="История" onBack={() => go("home")} action={<div className="mini-score"><Star size={15} fill="currentColor"/>{average}</div>}/><main className="content-body"><div className="history-lead"><span className="eyebrow">Твой ритм</span><h2>{items.length ? "Ты уже в движении" : "Первый результат впереди"}</h2><div className="week-bars">{[42,68,51,82,62,90,73].map((h, i) => <i key={i} style={{ height: `${h}%`, animationDelay: `${i * 50}ms` }} />)}</div></div><div className="section-title"><h3>Последние темы</h3><span>{items.length}</span></div>{items.length ? items.map((item, i) => <article className="history-row entrance" style={{ animationDelay: `${i * 50}ms` }} key={`${item.date}-${i}`}><div className="history-icon"><Check/></div><div><strong>{item.topic}</strong><span>{item.date}</span></div><b>{fmt(item.score)}</b></article>) : <div className="empty-state"><Sparkles/><p>Заверши первую тему, и здесь появится твой прогресс.</p></div>}</main></section>;
+function HistoryScreen({ items, average, go, open }: { items: ExamRow[]; average: string; go: (s: Screen) => void; open: (e: ExamRow) => void }) {
+  return <section className="screen content-screen"><BackHeader title="История" onBack={() => go("home")} action={<div className="mini-score"><Star size={15} fill="currentColor"/>{average}</div>}/><main className="content-body"><div className="section-title"><h3>Экзамены</h3><span>{items.length}</span></div>{items.length ? items.map((e, i) => <ExamRowView key={e.id} e={e} i={i} open={open}/>) : <div className="empty-state"><Sparkles/><p>Заверши первую тему, и здесь появится твой прогресс.</p></div>}</main></section>;
 }
 
-function SettingsScreen({ teacher, setTeacher, sound, setSound, detail, setDetail, dark, setDark, reset, logout, go }: { teacher: Teacher; setTeacher: (v: Teacher) => void; sound: boolean; setSound: (v: boolean) => void; detail: string; setDetail: (v: string) => void; dark: boolean; setDark: (v: boolean) => void; reset: () => void; logout: () => void; go: (s: Screen) => void }) {
+function ExamDetail({ exam, go }: { exam: ExamRow; go: (s: Screen) => void }) {
+  const [rows, setRows] = useState<AnswerRow[] | null>(null);
+  useEffect(() => { loadAnswers(exam.id).then(setRows).catch(() => setRows([])); }, [exam.id]);
+  return <section className="screen content-screen"><BackHeader title={exam.topic_name} onBack={() => go("history")} action={<div className="mini-score"><Star size={15} fill="currentColor"/>{exam.score}</div>}/><main className="content-body">
+    <span className="eyebrow">{dateOf(exam.created_at)} · {exam.correct_count} из {exam.total_count}</span>
+    {!rows ? <div className="empty-state"><p>Загружаем…</p></div> : rows.map((r, i) => <div key={r.id} className="exam-question entrance" style={{ animationDelay: `${i * 60}ms` }}>
+      <h3>{r.question_text}</h3><div className="answers">{(r.options as string[]).map((o, ai) => { const ok = o === r.correct_answer; const bad = o === r.user_answer && !ok; return <div key={o} className={`answer ${ok ? "correct" : ""} ${bad ? "wrong" : ""}`}><span>{String.fromCharCode(65 + ai)}</span>{o}{ok && <Check size={20}/>}{bad && <X size={20}/>}</div>; })}</div>
+    </div>)}
+  </main></section>;
+}
+
+function SettingsScreen({ name, setName, teacher, setTeacher, sound, setSound, detail, setDetail, dark, setDark, reset, logout, go }: { name: string; setName: (v: string) => void; teacher: Teacher; setTeacher: (v: Teacher) => void; sound: boolean; setSound: (v: boolean) => void; detail: string; setDetail: (v: string) => void; dark: boolean; setDark: (v: boolean) => void; reset: () => void; logout: () => void; go: (s: Screen) => void }) {
   const [ask, setAsk] = useState<"reset" | "logout" | null>(null);
+  const [draft, setDraft] = useState(name);
   return <section className="screen content-screen"><BackHeader title="Настройки" onBack={() => go("home")} /><main className="content-body settings-body">
+    <label className="onboarding-field">Имя<input value={draft} onChange={(e) => setDraft(e.target.value)} onBlur={() => draft.trim() && draft.trim() !== name && setName(draft.trim())} /></label>
     <div className="setting-group"><label>Тема</label><div className="segmented">{[[false, "Светлая"], [true, "Тёмная"]].map(([v, l]) => <Button variant="bare" size="bare" key={String(v)} className={dark === v ? "active" : ""} onClick={() => setDark(v as boolean)}>{l as string}</Button>)}</div></div>
     <div className="setting-group"><label>Учитель</label><div className="teacher-picker">{(["yuni", "rei"] as Teacher[]).map((t) => <Button variant="bare" size="bare" key={t} className={teacher === t ? "active" : ""} onClick={() => setTeacher(t)}><img src={characterImages[t].happy} alt=""/><span>{teacherCopy[t].name}</span>{teacher === t && <Check className="tick"/>}</Button>)}</div></div>
     <div className="setting-group"><label>Как объяснять</label><div className="segmented vertical">{explanationOptions.map(([v, l]) => <Button variant="bare" size="bare" key={v} aria-pressed={detail === v} className={detail === v ? "active" : ""} onClick={() => setDetail(v)}>{l}{detail === v && <Check size={18}/>}</Button>)}</div></div>
@@ -390,6 +423,6 @@ function SettingsScreen({ teacher, setTeacher, sound, setSound, detail, setDetai
     <Button variant="ghost" size="lg" onClick={() => setAsk("logout")}><LogOut size={19}/>Выйти из аккаунта</Button>
   </main>
   {ask === "reset" && <Sheet danger title="Сбросить прогресс?" text="История и оценки удалятся. Это нельзя отменить." ok="Сбросить" onOk={() => { reset(); setAsk(null); }} onCancel={() => setAsk(null)} />}
-  {ask === "logout" && <Sheet danger title="Выйти из аккаунта?" text="Ты вернёшься к регистрации." ok="Выйти" onOk={() => { setAsk(null); logout(); }} onCancel={() => setAsk(null)} />}
+  {ask === "logout" && <Sheet danger title="Выйти из аккаунта?" text="Твой прогресс сохранён — войди снова, чтобы продолжить." ok="Выйти" onOk={() => { setAsk(null); logout(); }} onCancel={() => setAsk(null)} />}
   </section>;
 }

@@ -11,7 +11,7 @@ function setup() {
     const [teacher, setTeacher] = useState<Teacher>("yuni");
     const [detail, setDetail] = useState("steps");
     const [dark, setDark] = useState(false);
-    return <Onboarding teacher={teacher} setTeacher={setTeacher} detail={detail} setDetail={setDetail} dark={dark} setDark={setDark} onComplete={complete} />;
+    return <Onboarding authed={false} teacher={teacher} setTeacher={setTeacher} detail={detail} setDetail={setDetail} dark={dark} setDark={setDark} onComplete={complete} />;
   }
   render(<Harness />);
   return complete;
