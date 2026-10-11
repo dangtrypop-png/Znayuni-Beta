@@ -76,7 +76,10 @@ function detectSubject(t: string) {
 }
 
 function App() {
-  const [profile, setProfile] = useState<DemoProfile | null>(null);
+  const [userId, setUserId] = useState<string | null>(null);
+  const [email, setEmail] = useState("");
+  const [authReady, setAuthReady] = useState(false);
+  const [cloud, setCloud] = useState<CloudState | null>(null);
   const [screen, setScreen] = useState<Screen>("home");
   const [teacher, setTeacher] = useState<Teacher>("yuni");
   const [mood, setMood] = useState<Mood>("wait");
@@ -88,26 +91,52 @@ function App() {
   const [questionIndex, setQuestionIndex] = useState(0);
   const [selected, setSelected] = useState<number | null>(null);
   const [checked, setChecked] = useState(false);
-  const [score, setScore] = useState(0);
+  const [picks, setPicks] = useState<(number | null)[]>([]);
+  const [saving, setSaving] = useState(false);
   const [sound, setSound] = useState(true);
   const [detail, setDetail] = useState("steps");
   const [dark, setDark] = useState(false);
-  const [historyItems, setHistoryItems] = useState<{ topic: string; score: number; date: string }[]>([]);
-  const [progress, setProgress] = useState<Progress>(emptyProgress);
   const [reward, setReward] = useState<Reward | null>(null);
   const [topic, setTopic] = useState("Новая тема");
+  const [openExam, setOpenExam] = useState<ExamRow | null>(null);
 
-  useEffect(() => { setProgress(touchStreak(emptyProgress)); }, []);
+  useEffect(() => {
+    const apply = (id: string | null, mail: string) => { setUserId(id); setEmail(mail); if (!id) { setCloud(null); setMessages([]); setScreen("home"); } setAuthReady(true); };
+    supabase.auth.getSession().then(({ data }) => apply(data.session?.user.id ?? null, data.session?.user.email ?? ""));
+    const { data } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === "SIGNED_IN" || event === "SIGNED_OUT" || event === "USER_UPDATED") apply(session?.user.id ?? null, session?.user.email ?? "");
+    });
+    return () => data.subscription.unsubscribe();
+  }, []);
+
+  async function refresh(id = userId) {
+    if (!id) return;
+    const state = await loadState(id);
+    setCloud(state);
+    const p = state.profile;
+    if (p.onboarding_done) { setTeacher(p.mascot as Teacher); setDetail(p.explain_style); setDark(p.theme === "dark"); if (p.selected_topic) setTopic(p.selected_topic); }
+  }
+  useEffect(() => { if (userId) refresh(userId).catch(console.error); }, [userId]);
+
   useEffect(() => { document.documentElement.classList.toggle("dark", dark); }, [dark]);
   useEffect(() => { setBubble(pick(teacherCopy[teacher].greetings)); setMood("wait"); }, [teacher]);
 
+  const progress = useMemo(() => toProgress(cloud), [cloud]);
+  const historyItems = cloud?.exams ?? [];
   const copy = teacherCopy[teacher];
   const level = levelOf(progress.xp);
-  const average = useMemo(() => historyItems.length ? fmt(historyItems.reduce((s, i) => s + i.score, 0) / historyItems.length) : "—", [historyItems]);
+  const avg = averageScore(historyItems.map((e) => e.score));
+  const average = avg === null ? "—" : fmt(avg);
+  const profile: DemoProfile | null = cloud?.profile.onboarding_done ? { email, name: cloud.profile.name, teacher, detail, dark } : null;
+
+  const save = (patch: Partial<ProfileRow>) => { if (userId) { updateProfile(userId, patch); setCloud((c) => c && { ...c, profile: { ...c.profile, ...patch } }); } };
+  const changeTeacher = (t: Teacher) => { setTeacher(t); if (profile) save({ mascot: t }); };
+  const changeDetail = (d: string) => { setDetail(d); if (profile) save({ explain_style: d }); };
+  const changeDark = (v: boolean) => { setDark(v); if (profile) save({ theme: v ? "dark" : "light" }); };
 
   const say = (text: string, m: Mood, back = 1600) => { setBubble(text); setMood(m); if (back) window.setTimeout(() => setMood("wait"), back); };
   function go(next: Screen) { setMenuOpen(false); setScreen(next); }
-  function logout() { setProfile(null); setScreen("home"); setMenuOpen(false); setMessages([]); }
+  async function logout() { setMenuOpen(false); await supabase.auth.signOut(); }
 
   function teacherReply(text: string, delay = 900) {
     setTyping(true);
@@ -127,7 +156,7 @@ function App() {
     }
     const subject = image ? "math" : detectSubject(clean);
     if (!subject) { say("Хм-м?", "listen", 0); teacherReply("Не совсем понял предмет. Это математика, физика или английский?"); return; }
-    if (!messages.length) setTopic(clean || "Задание с фото");
+    if (!messages.length) { const t = clean || "Задание с фото"; setTopic(t); save({ selected_topic: t }); }
     say("Ясно!", "happy");
     teacherReply(`Отлично, разбираем «${clean || "задание с фото"}». Главная идея: дробь показывает, сколько частей целого мы взяли. ¾ — это три части из четырёх.`);
     window.setTimeout(() => teacherReply("Задача: сколько будет ¾ от 20? Напиши ответ числом.", 700), 1100);
@@ -136,41 +165,67 @@ function App() {
   function checkAnswer() {
     if (selected === null) return;
     setChecked(true);
-    if (selected === questions[questionIndex]?.correct) { setScore((v) => v + 1); say("Точно!", "happy"); } else say("Ой…", "sad");
+    setPicks((p) => { const n = [...p]; n[questionIndex] = selected; return n; });
+    if (selected === questions[questionIndex]?.correct) say("Точно!", "happy"); else say("Ой…", "sad");
   }
-  function nextQuestion() {
+  async function nextQuestion() {
     if (questionIndex === questions.length - 1) {
-      const gained = 40 + score * 20;
-      const before = levelOf(progress.xp);
-      const { next, fresh } = withBadges({ ...progress, xp: progress.xp + gained, perfect: progress.perfect + (score === questions.length ? 1 : 0), byTeacher: { ...progress.byTeacher, [teacher]: progress.byTeacher[teacher] + 1 } });
-      const after = levelOf(next.xp);
-      setProgress(next);
-      setReward({ xp: gained, up: after > before, level: after, badges: fresh });
-      setHistoryItems((items) => [{ topic, score: Math.round((score / questions.length) * 50) / 10, date: new Date().toLocaleDateString("ru-RU", { day: "numeric", month: "short" }) }, ...items]);
-      go("result"); return;
+      if (saving || !userId) return;
+      const all = [...picks]; all[questionIndex] = selected;
+      const answers = questions.map((q, i) => ({ question_text: q.text, options: q.answers, user_answer: all[i] != null ? q.answers[all[i]!] ?? null : null, correct_answer: q.answers[q.correct]! }));
+      setSaving(true);
+      try {
+        const res = await completeExam(topic, teacher, answers, isoDay(new Date()));
+        const state = await loadState(userId);
+        const before = toProgress(cloud);
+        const nextP = toProgress(state);
+        const fresh = BADGES.filter((b) => !before.badges.includes(b.id) && badgeDone(b, nextP));
+        await awardStickers(userId, fresh.map((b) => b.id));
+        setCloud({ ...state, stickers: [...state.stickers, ...fresh.map((b) => b.id)] });
+        setReward({ xp: res.xp, score: res.score, streak: res.streak, last: isoDay(new Date()), grew: res.streak_grew, up: res.level > res.level_before, level: res.level, badges: fresh });
+        go("result");
+      } catch (e) { console.error(e); say("Не удалось сохранить, попробуй ещё раз", "sad", 2500); }
+      finally { setSaving(false); }
+      return;
     }
     setQuestionIndex((v) => v + 1); setSelected(null); setChecked(false); setMood("wait");
   }
 
+  if (!authReady || (userId && !cloud)) return <div className="app-shell"><div className="phone-frame"><section className="screen content-screen"><main className="content-body"><div className="empty-state"><Sparkles/><p>Открываем твою книгу…</p></div></main></section></div></div>;
+
   return (
     <div className="app-shell">
       <div className="phone-frame">
-        {!profile ? <Onboarding teacher={teacher} setTeacher={setTeacher} detail={detail} setDetail={setDetail} dark={dark} setDark={setDark} onComplete={(value) => { setProfile(value); go("home"); }} /> : <>
-        {screen === "home" && <Home teacher={teacher} mood={mood} bubble={bubble} name={copy.name} average={average} count={historyItems.length} level={level} streak={progress.streak} menuOpen={menuOpen} setMenuOpen={setMenuOpen}
+        {!profile ? <Onboarding key={userId ?? "anon"} authed={!!userId} initialName={cloud?.profile.name ?? ""} teacher={teacher} setTeacher={setTeacher} detail={detail} setDetail={setDetail} dark={dark} setDark={setDark}
+          onComplete={(value) => { save({ name: value.name, mascot: value.teacher, explain_style: value.detail, theme: value.dark ? "dark" : "light", onboarding_done: true }); go("home"); }} /> : <>
+        {screen === "home" && <Home teacher={teacher} mood={mood} bubble={bubble} name={copy.name} average={average} count={cloud?.studied ?? 0} level={level} streak={progress.streak} menuOpen={menuOpen} setMenuOpen={setMenuOpen}
           onTap={() => say(pick(copy.taps), "happy", 1200)}
           startTopic={() => { setMessages([]); setSolved(0); setTopic("Новая тема"); setBubble(pick(copy.greetings)); setMood("listen"); go("chat"); }} go={go} />}
         {screen === "chat" && <Chat teacher={teacher} mood={mood} setMood={setMood} bubble={bubble} setBubble={setBubble} messages={messages} typing={typing} solved={solved} send={send} go={go}
           early={() => { say("Рано!", "sad"); teacherReply("Рано, сначала разберём тему.", 400); }}
-          startQuiz={() => { setQuestionIndex(0); setSelected(null); setChecked(false); setScore(0); setMood("wait"); go("quiz"); }} />}
-        {screen === "quiz" && <Quiz teacher={teacher} mood={mood} index={questionIndex} selected={selected} checked={checked} setSelected={setSelected} checkAnswer={checkAnswer} nextQuestion={nextQuestion} go={go} />}
-        {screen === "result" && <Result teacher={teacher} score={score} reward={reward} go={go} />}
-        {screen === "history" && <HistoryScreen items={historyItems} average={average} go={go} />}
-        {screen === "profile" && <ProfileScreen profile={profile} progress={progress} items={historyItems} average={average} go={go} />}
-        {screen === "settings" && <SettingsScreen teacher={teacher} setTeacher={setTeacher} sound={sound} setSound={setSound} detail={detail} setDetail={setDetail} dark={dark} setDark={setDark} logout={logout} reset={() => { setHistoryItems([]); setProgress(touchStreak(emptyProgress)); }} go={go} />}
+          startQuiz={() => { setQuestionIndex(0); setSelected(null); setChecked(false); setPicks([]); setMood("wait"); go("quiz"); }} />}
+        {screen === "quiz" && <Quiz teacher={teacher} mood={mood} index={questionIndex} selected={selected} checked={checked} saving={saving} setSelected={setSelected} checkAnswer={checkAnswer} nextQuestion={nextQuestion} go={go} />}
+        {screen === "result" && reward && <Result teacher={teacher} reward={reward} next={() => go("streak")} />}
+        {screen === "streak" && reward && <StreakScreen teacher={teacher} reward={reward} next={() => go("home")} />}
+        {screen === "history" && <HistoryScreen items={historyItems} average={average} go={go} open={(e) => { setOpenExam(e); go("exam"); }} />}
+        {screen === "exam" && openExam && <ExamDetail exam={openExam} go={go} />}
+        {screen === "profile" && <ProfileScreen profile={profile} progress={progress} items={historyItems} average={average} studied={cloud?.studied ?? 0} go={go} open={(e) => { setOpenExam(e); go("exam"); }} />}
+        {screen === "settings" && <SettingsScreen name={profile.name} setName={(n) => save({ name: n })} teacher={teacher} setTeacher={changeTeacher} sound={sound} setSound={setSound} detail={detail} setDetail={changeDetail} dark={dark} setDark={changeDark} logout={logout} reset={async () => { if (userId) { await resetProgress(userId); await refresh(); } }} go={go} />}
         </>}
       </div>
     </div>
   );
+}
+
+function toProgress(c: CloudState | null): Progress {
+  if (!c) return emptyProgress;
+  const p = c.profile;
+  return {
+    xp: p.xp,
+    byTeacher: { yuni: c.exams.filter((e) => e.mascot === "yuni").length, rei: c.exams.filter((e) => e.mascot === "rei").length },
+    perfect: c.exams.filter((e) => e.correct_count === e.total_count).length,
+    streak: p.streak_current, maxStreak: p.streak_best, last: p.last_active_date ?? "", badges: c.stickers,
+  };
 }
 
 function Home({ teacher, mood, bubble, name, average, count, level, streak, menuOpen, setMenuOpen, onTap, startTopic, go }: { teacher: Teacher; mood: Mood; bubble: string; name: string; average: string; count: number; level: number; streak: number; menuOpen: boolean; setMenuOpen: (v: boolean) => void; onTap: () => void; startTopic: () => void; go: (s: Screen) => void }) {
