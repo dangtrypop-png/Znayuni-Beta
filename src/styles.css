@@ -308,3 +308,33 @@ body { background: var(--paper-edge); }
 .onboarding-companion{width:100%;height:140px;object-fit:contain;}
 .demo-profile h2{font:400 30px var(--font-display);margin:0;overflow-wrap:anywhere;}
 .demo-profile p{color:var(--muted-foreground);font-size:14px;overflow-wrap:anywhere;}
+
+/* Result & streak celebration */
+.celebrate-mascot { animation: mascot-pop 700ms cubic-bezier(.3,1.5,.5,1) both, mascot-bob 2.6s 800ms ease-in-out infinite; }
+.reveal { animation: note-reveal 500ms cubic-bezier(.3,1.4,.5,1) both; }
+.result-stats { display: flex; gap: 14px; justify-content: center; margin: 18px 0; }
+.result-stat { display: grid; justify-items: center; gap: 2px; min-width: 112px; padding: 14px 16px; background: var(--card); border: 2px solid var(--foreground); border-radius: 18px 14px 20px 12px; box-shadow: 4px 4px 0 var(--foreground); rotate: -3deg; color: var(--primary); }
+.result-stat + .result-stat { rotate: 2.5deg; }
+.result-stat strong { font-family: var(--font-display, inherit); font-size: 40px; line-height: 1; color: var(--foreground); }
+.result-stat span { color: var(--muted-foreground); font-weight: 700; }
+.streak-scene { position: relative; display: flex; align-items: flex-end; justify-content: center; gap: 4px; margin-top: 12px; }
+.streak-mascot { width: 150px; }
+.paper-flame { color: var(--primary); animation: flame-flicker 1.4s ease-in-out infinite; transform-origin: bottom center; }
+.paper-flame svg { width: 96px; height: 96px; stroke: var(--foreground); stroke-width: 1.4; filter: drop-shadow(3px 3px 0 var(--foreground)); }
+.streak-count { display: grid; justify-items: center; }
+.streak-count strong { font-size: 76px; line-height: 1; color: var(--primary); text-shadow: 3px 3px 0 var(--foreground); }
+.streak-count span { font-weight: 800; }
+.week-row { display: flex; gap: 6px; justify-content: center; margin: 14px 0 20px; }
+.week-day { display: grid; justify-items: center; gap: 4px; font-size: 12px; font-weight: 700; }
+.week-day i { display: grid; place-items: center; width: 34px; height: 34px; border: 2px solid var(--foreground); border-radius: 50% 45% 52% 48%; background: var(--card); }
+.week-day:nth-child(odd) i { rotate: -6deg; }
+.week-day.done i { background: var(--primary); color: var(--primary-foreground); }
+.week-day.today span { color: var(--primary); text-decoration: underline wavy; }
+.exam-question { margin: 14px 0; }
+.exam-question h3 { margin-bottom: 8px; }
+.onboarding-error { color: var(--destructive); font-weight: 700; }
+@keyframes mascot-pop { from { opacity: 0; transform: scale(.5) rotate(-10deg); } to { opacity: 1; transform: none; } }
+@keyframes mascot-bob { 50% { transform: translateY(-6px) rotate(2deg); } }
+@keyframes note-reveal { from { opacity: 0; transform: translateY(16px) scale(.8); } to { opacity: 1; transform: none; } }
+@keyframes flame-flicker { 50% { transform: scale(1.06, .94) rotate(-3deg); } }
+@media (prefers-reduced-motion: reduce) { .celebrate-mascot, .reveal, .paper-flame { animation: none; } }
