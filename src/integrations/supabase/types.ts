@@ -14,13 +14,237 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      exam_answers: {
+        Row: {
+          correct_answer: string
+          exam_id: string
+          id: string
+          is_correct: boolean
+          options: Json
+          question_text: string
+          user_answer: string | null
+        }
+        Insert: {
+          correct_answer: string
+          exam_id: string
+          id?: string
+          is_correct?: boolean
+          options?: Json
+          question_text: string
+          user_answer?: string | null
+        }
+        Update: {
+          correct_answer?: string
+          exam_id?: string
+          id?: string
+          is_correct?: boolean
+          options?: Json
+          question_text?: string
+          user_answer?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "exam_answers_exam_id_fkey"
+            columns: ["exam_id"]
+            isOneToOne: false
+            referencedRelation: "exams"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      exams: {
+        Row: {
+          correct_count: number
+          created_at: string
+          id: string
+          mascot: string
+          score: number
+          topic_name: string
+          total_count: number
+          user_id: string
+        }
+        Insert: {
+          correct_count: number
+          created_at?: string
+          id?: string
+          mascot?: string
+          score: number
+          topic_name: string
+          total_count: number
+          user_id: string
+        }
+        Update: {
+          correct_count?: number
+          created_at?: string
+          id?: string
+          mascot?: string
+          score?: number
+          topic_name?: string
+          total_count?: number
+          user_id?: string
+        }
+        Relationships: []
+      }
+      messages: {
+        Row: {
+          content: string
+          created_at: string
+          id: string
+          role: string
+          user_id: string
+        }
+        Insert: {
+          content: string
+          created_at?: string
+          id?: string
+          role: string
+          user_id: string
+        }
+        Update: {
+          content?: string
+          created_at?: string
+          id?: string
+          role?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      profiles: {
+        Row: {
+          created_at: string
+          explain_style: string
+          last_active_date: string | null
+          level: number
+          mascot: string
+          name: string
+          onboarding_done: boolean
+          selected_topic: string | null
+          solved_count: number
+          streak_best: number
+          streak_current: number
+          theme: string
+          user_id: string
+          xp: number
+        }
+        Insert: {
+          created_at?: string
+          explain_style?: string
+          last_active_date?: string | null
+          level?: number
+          mascot?: string
+          name?: string
+          onboarding_done?: boolean
+          selected_topic?: string | null
+          solved_count?: number
+          streak_best?: number
+          streak_current?: number
+          theme?: string
+          user_id: string
+          xp?: number
+        }
+        Update: {
+          created_at?: string
+          explain_style?: string
+          last_active_date?: string | null
+          level?: number
+          mascot?: string
+          name?: string
+          onboarding_done?: boolean
+          selected_topic?: string | null
+          solved_count?: number
+          streak_best?: number
+          streak_current?: number
+          theme?: string
+          user_id?: string
+          xp?: number
+        }
+        Relationships: []
+      }
+      stickers: {
+        Row: {
+          description: string
+          emoji: string
+          id: string
+          name: string
+        }
+        Insert: {
+          description?: string
+          emoji?: string
+          id: string
+          name: string
+        }
+        Update: {
+          description?: string
+          emoji?: string
+          id?: string
+          name?: string
+        }
+        Relationships: []
+      }
+      studied_topics: {
+        Row: {
+          id: string
+          studied_at: string
+          topic_name: string
+          user_id: string
+        }
+        Insert: {
+          id?: string
+          studied_at?: string
+          topic_name: string
+          user_id: string
+        }
+        Update: {
+          id?: string
+          studied_at?: string
+          topic_name?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      user_stickers: {
+        Row: {
+          earned_at: string
+          id: string
+          sticker_id: string
+          user_id: string
+        }
+        Insert: {
+          earned_at?: string
+          id?: string
+          sticker_id: string
+          user_id: string
+        }
+        Update: {
+          earned_at?: string
+          id?: string
+          sticker_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "user_stickers_sticker_id_fkey"
+            columns: ["sticker_id"]
+            isOneToOne: false
+            referencedRelation: "stickers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      complete_exam: {
+        Args: {
+          p_answers: Json
+          p_mascot: string
+          p_today: string
+          p_topic: string
+        }
+        Returns: Json
+      }
     }
     Enums: {
       [_ in never]: never
