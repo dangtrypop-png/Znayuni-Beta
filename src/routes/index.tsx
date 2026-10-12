@@ -1,14 +1,12 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { ArrowLeft, ArrowUp, Check, ChevronRight, Flag, Flame, History, LogOut, MoreHorizontal, Paperclip, RotateCcw, Settings, Sparkles, Star, X, BookOpen, UserRound, TrendingUp } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { ArrowLeft, ArrowUp, Check, ChevronRight, Flag, Flame, History, LogOut, MoreHorizontal, Paperclip, RotateCcw, Settings, Sparkles, Star, X, BookOpen, UserRound } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Onboarding, explanationOptions, type DemoProfile } from "@/components/onboarding";
 import { characterImages, type Mood, type Teacher } from "@/lib/characters";
-import { BADGES, LEVEL_TITLES, badgeDone, emptyProgress, levelOf, levelProgress, type Badge, type Progress } from "@/lib/progress";
-import { supabase } from "@/integrations/supabase/client";
-import { awardStickers, completeExam, loadAnswers, loadState, resetProgress, updateProfile, type AnswerRow, type CloudState, type ExamRow, type ProfileRow } from "@/lib/cloud";
-import { averageScore, daysWord, isoDay, weekMarks } from "@/lib/rules";
+import { BADGES, LEVEL_TITLES, badgeDone, emptyProgress, levelOf, levelProgress, withBadges, type Badge, type Progress } from "@/lib/progress";
+import { averageScore, daysWord, gradeOf, isoDay, nextStreak, weekMarks, xpFor } from "@/lib/rules";
 import badgeAceAsset from "@/assets/badges/ace.png.asset.json";
 const badgeAce = badgeAceAsset.url;
 import badgeAce5Asset from "@/assets/badges/ace5.png.asset.json";
@@ -52,6 +50,8 @@ export const Route = createFileRoute("/")({
 type Screen = "home" | "chat" | "quiz" | "result" | "streak" | "history" | "exam" | "settings" | "profile";
 type Reward = { xp: number; score: number; streak: number; last: string; grew: boolean; up: boolean; level: number; badges: Badge[] };
 type Message = { from: "user" | "teacher"; text: string; image?: string | undefined };
+type ExamAnswer = { question: string; options: string[]; user: string | null; correct: string };
+type Exam = { id: number; topic: string; score: number; correct: number; total: number; date: string; mascot: Teacher; answers: ExamAnswer[] };
 
 const questions = [
   { text: "Чему равно ½ + ½?", answers: ["¼", "1", "2"], correct: 1, hint: "Две половины составляют целое." },
@@ -79,10 +79,7 @@ function detectSubject(t: string) {
 }
 
 function App() {
-  const [userId, setUserId] = useState<string | null>(null);
-  const [email, setEmail] = useState("");
-  const [authReady, setAuthReady] = useState(false);
-  const [cloud, setCloud] = useState<CloudState | null>(null);
+  const [profile, setProfile] = useState<DemoProfile | null>(null);
   const [screen, setScreen] = useState<Screen>("home");
   const [teacher, setTeacher] = useState<Teacher>("yuni");
   const [mood, setMood] = useState<Mood>("wait");
@@ -95,51 +92,30 @@ function App() {
   const [selected, setSelected] = useState<number | null>(null);
   const [checked, setChecked] = useState(false);
   const [picks, setPicks] = useState<(number | null)[]>([]);
-  const [saving, setSaving] = useState(false);
   const [sound, setSound] = useState(true);
   const [detail, setDetail] = useState("steps");
   const [dark, setDark] = useState(false);
   const [reward, setReward] = useState<Reward | null>(null);
   const [topic, setTopic] = useState("Новая тема");
-  const [openExam, setOpenExam] = useState<ExamRow | null>(null);
-
-  useEffect(() => {
-    const apply = (id: string | null, mail: string) => { setUserId(id); setEmail(mail); if (!id) { setCloud(null); setMessages([]); setScreen("home"); } setAuthReady(true); };
-    supabase.auth.getSession().then(({ data }) => apply(data.session?.user.id ?? null, data.session?.user.email ?? ""));
-    const { data } = supabase.auth.onAuthStateChange((event, session) => {
-      if (event === "SIGNED_IN" || event === "SIGNED_OUT" || event === "USER_UPDATED") apply(session?.user.id ?? null, session?.user.email ?? "");
-    });
-    return () => data.subscription.unsubscribe();
-  }, []);
-
-  async function refresh(id = userId) {
-    if (!id) return;
-    const state = await loadState(id);
-    setCloud(state);
-    const p = state.profile;
-    if (p.onboarding_done) { setTeacher(p.mascot as Teacher); setDetail(p.explain_style); setDark(p.theme === "dark"); if (p.selected_topic) setTopic(p.selected_topic); }
-  }
-  useEffect(() => { if (userId) refresh(userId).catch(console.error); }, [userId]);
+  const [progress, setProgress] = useState<Progress>(emptyProgress);
+  const [exams, setExams] = useState<Exam[]>([]);
+  const [openExam, setOpenExam] = useState<Exam | null>(null);
 
   useEffect(() => { document.documentElement.classList.toggle("dark", dark); }, [dark]);
   useEffect(() => { setBubble(pick(teacherCopy[teacher].greetings)); setMood("wait"); }, [teacher]);
 
-  const progress = useMemo(() => toProgress(cloud), [cloud]);
-  const historyItems = cloud?.exams ?? [];
   const copy = teacherCopy[teacher];
   const level = levelOf(progress.xp);
-  const avg = averageScore(historyItems.map((e) => e.score));
+  const avg = averageScore(exams.map((e) => e.score));
   const average = avg === null ? "—" : fmt(avg);
-  const profile: DemoProfile | null = cloud?.profile.onboarding_done ? { email, name: cloud.profile.name, teacher, detail, dark } : null;
-
-  const save = (patch: Partial<ProfileRow>) => { if (userId) { updateProfile(userId, patch); setCloud((c) => c && { ...c, profile: { ...c.profile, ...patch } }); } };
-  const changeTeacher = (t: Teacher) => { setTeacher(t); if (profile) save({ mascot: t }); };
-  const changeDetail = (d: string) => { setDetail(d); if (profile) save({ explain_style: d }); };
-  const changeDark = (v: boolean) => { setDark(v); if (profile) save({ theme: v ? "dark" : "light" }); };
 
   const say = (text: string, m: Mood, back = 1600) => { setBubble(text); setMood(m); if (back) window.setTimeout(() => setMood("wait"), back); };
   function go(next: Screen) { setMenuOpen(false); setScreen(next); }
-  async function logout() { setMenuOpen(false); await supabase.auth.signOut(); }
+  function logout() {
+    setMenuOpen(false);
+    setProfile(null); setMessages([]); setExams([]); setProgress(emptyProgress);
+    setReward(null); setOpenExam(null); setSolved(0); setTopic("Новая тема"); setScreen("home");
+  }
 
   function teacherReply(text: string, delay = 900) {
     setTyping(true);
@@ -159,7 +135,7 @@ function App() {
     }
     const subject = image ? "math" : detectSubject(clean);
     if (!subject) { say("Хм-м?", "listen", 0); teacherReply("Не совсем понял предмет. Это математика, физика или английский?"); return; }
-    if (!messages.length) { const t = clean || "Задание с фото"; setTopic(t); save({ selected_topic: t }); }
+    if (!messages.length) setTopic(clean || "Задание с фото");
     say("Ясно!", "happy");
     teacherReply(`Отлично, разбираем «${clean || "задание с фото"}». Главная идея: дробь показывает, сколько частей целого мы взяли. ¾ — это три части из четырёх.`);
     window.setTimeout(() => teacherReply("Задача: сколько будет ¾ от 20? Напиши ответ числом.", 700), 1100);
@@ -171,64 +147,62 @@ function App() {
     setPicks((p) => { const n = [...p]; n[questionIndex] = selected; return n; });
     if (selected === questions[questionIndex]?.correct) say("Точно!", "happy"); else say("Ой…", "sad");
   }
-  async function nextQuestion() {
+
+  function nextQuestion() {
     if (questionIndex === questions.length - 1) {
-      if (saving || !userId) return;
       const all = [...picks]; all[questionIndex] = selected;
-      const answers = questions.map((q, i) => ({ question_text: q.text, options: q.answers, user_answer: all[i] != null ? q.answers[all[i]!] ?? null : null, correct_answer: q.answers[q.correct]! }));
-      setSaving(true);
-      try {
-        const res = await completeExam(topic, teacher, answers, isoDay(new Date()));
-        const state = await loadState(userId);
-        const before = toProgress(cloud);
-        const nextP = toProgress(state);
-        const fresh = BADGES.filter((b) => !before.badges.includes(b.id) && badgeDone(b, nextP));
-        await awardStickers(userId, fresh.map((b) => b.id));
-        setCloud({ ...state, stickers: [...state.stickers, ...fresh.map((b) => b.id)] });
-        setReward({ xp: res.xp, score: res.score, streak: res.streak, last: isoDay(new Date()), grew: res.streak_grew, up: res.level > res.level_before, level: res.level, badges: fresh });
-        go("result");
-      } catch (e) { console.error(e); say("Не удалось сохранить, попробуй ещё раз", "sad", 2500); }
-      finally { setSaving(false); }
+      const answers: ExamAnswer[] = questions.map((q, i) => ({
+        question: q.text, options: q.answers,
+        user: all[i] != null ? q.answers[all[i]!] ?? null : null,
+        correct: q.answers[q.correct]!,
+      }));
+      const correct = answers.filter((a) => a.user === a.correct).length;
+      const score = gradeOf(correct, questions.length);
+      const xp = xpFor(correct);
+      const today = isoDay(new Date());
+      const before = progress;
+      const { streak, best } = nextStreak(before.last || null, before.streak, before.maxStreak, today);
+      const grew = streak > before.streak || before.last !== today;
+      const nextBase: Progress = {
+        ...before,
+        xp: before.xp + xp,
+        byTeacher: { ...before.byTeacher, [teacher]: before.byTeacher[teacher] + 1 },
+        perfect: before.perfect + (correct === questions.length ? 1 : 0),
+        streak, maxStreak: best, last: today,
+      };
+      const { next, fresh } = withBadges(nextBase);
+      setProgress(next);
+      const exam: Exam = { id: Date.now(), topic, score, correct, total: questions.length, date: today, mascot: teacher, answers };
+      setExams((o) => [exam, ...o]);
+      setReward({ xp, score, streak, last: today, grew, up: levelOf(next.xp) > levelOf(before.xp), level: levelOf(next.xp), badges: fresh });
+      go("result");
       return;
     }
     setQuestionIndex((v) => v + 1); setSelected(null); setChecked(false); setMood("wait");
   }
 
-  if (!authReady || (userId && !cloud)) return <div className="app-shell"><div className="phone-frame"><section className="screen content-screen"><main className="content-body"><div className="empty-state"><Sparkles/><p>Открываем твою книгу…</p></div></main></section></div></div>;
-
   return (
     <div className="app-shell">
       <div className="phone-frame">
-        {!profile ? <Onboarding key={userId ?? "anon"} authed={!!userId} initialName={cloud?.profile.name ?? ""} teacher={teacher} setTeacher={setTeacher} detail={detail} setDetail={setDetail} dark={dark} setDark={setDark}
-          onComplete={(value) => { save({ name: value.name, mascot: value.teacher, explain_style: value.detail, theme: value.dark ? "dark" : "light", onboarding_done: true }); go("home"); }} /> : <>
-        {screen === "home" && <Home teacher={teacher} mood={mood} bubble={bubble} name={copy.name} average={average} count={cloud?.studied ?? 0} level={level} streak={progress.streak} menuOpen={menuOpen} setMenuOpen={setMenuOpen}
+        {!profile ? <Onboarding teacher={teacher} setTeacher={setTeacher} detail={detail} setDetail={setDetail} dark={dark} setDark={setDark}
+          onComplete={(value) => { setProfile(value); setTeacher(value.teacher); setDetail(value.detail); setDark(value.dark); go("home"); }} /> : <>
+        {screen === "home" && <Home teacher={teacher} mood={mood} bubble={bubble} name={copy.name} average={average} count={exams.length} level={level} streak={progress.streak} menuOpen={menuOpen} setMenuOpen={setMenuOpen}
           onTap={() => say(pick(copy.taps), "happy", 1200)}
           startTopic={() => { setMessages([]); setSolved(0); setTopic("Новая тема"); setBubble(pick(copy.greetings)); setMood("listen"); go("chat"); }} go={go} />}
         {screen === "chat" && <Chat teacher={teacher} mood={mood} setMood={setMood} bubble={bubble} setBubble={setBubble} messages={messages} typing={typing} solved={solved} send={send} go={go}
           early={() => { say("Рано!", "sad"); teacherReply("Рано, сначала разберём тему.", 400); }}
           startQuiz={() => { setQuestionIndex(0); setSelected(null); setChecked(false); setPicks([]); setMood("wait"); go("quiz"); }} />}
-        {screen === "quiz" && <Quiz teacher={teacher} mood={mood} index={questionIndex} selected={selected} checked={checked} saving={saving} setSelected={setSelected} checkAnswer={checkAnswer} nextQuestion={nextQuestion} go={go} />}
+        {screen === "quiz" && <Quiz teacher={teacher} mood={mood} index={questionIndex} selected={selected} checked={checked} setSelected={setSelected} checkAnswer={checkAnswer} nextQuestion={nextQuestion} go={go} />}
         {screen === "result" && reward && <Result teacher={teacher} reward={reward} next={() => go("streak")} />}
         {screen === "streak" && reward && <StreakScreen teacher={teacher} reward={reward} next={() => go("home")} />}
-        {screen === "history" && <HistoryScreen items={historyItems} average={average} go={go} open={(e) => { setOpenExam(e); go("exam"); }} />}
+        {screen === "history" && <HistoryScreen items={exams} average={average} go={go} open={(e) => { setOpenExam(e); go("exam"); }} />}
         {screen === "exam" && openExam && <ExamDetail exam={openExam} go={go} />}
-        {screen === "profile" && <ProfileScreen profile={profile} progress={progress} items={historyItems} average={average} studied={cloud?.studied ?? 0} go={go} open={(e) => { setOpenExam(e); go("exam"); }} />}
-        {screen === "settings" && <SettingsScreen name={profile.name} setName={(n) => save({ name: n })} teacher={teacher} setTeacher={changeTeacher} sound={sound} setSound={setSound} detail={detail} setDetail={changeDetail} dark={dark} setDark={changeDark} logout={logout} reset={async () => { if (userId) { await resetProgress(userId); await refresh(); } }} go={go} />}
+        {screen === "profile" && <ProfileScreen profile={profile} progress={progress} items={exams} average={average} studied={exams.length} go={go} open={(e) => { setOpenExam(e); go("exam"); }} />}
+        {screen === "settings" && <SettingsScreen name={profile.name} setName={(n) => setProfile((p) => p && { ...p, name: n })} teacher={teacher} setTeacher={setTeacher} sound={sound} setSound={setSound} detail={detail} setDetail={setDetail} dark={dark} setDark={setDark} logout={logout} reset={() => { setExams([]); setProgress(emptyProgress); setReward(null); }} go={go} />}
         </>}
       </div>
     </div>
   );
-}
-
-function toProgress(c: CloudState | null): Progress {
-  if (!c) return emptyProgress;
-  const p = c.profile;
-  return {
-    xp: p.xp,
-    byTeacher: { yuni: c.exams.filter((e) => e.mascot === "yuni").length, rei: c.exams.filter((e) => e.mascot === "rei").length },
-    perfect: c.exams.filter((e) => e.correct_count === e.total_count).length,
-    streak: p.streak_current, maxStreak: p.streak_best, last: p.last_active_date ?? "", badges: c.stickers,
-  };
 }
 
 function Home({ teacher, mood, bubble, name, average, count, level, streak, menuOpen, setMenuOpen, onTap, startTopic, go }: { teacher: Teacher; mood: Mood; bubble: string; name: string; average: string; count: number; level: number; streak: number; menuOpen: boolean; setMenuOpen: (v: boolean) => void; onTap: () => void; startTopic: () => void; go: (s: Screen) => void }) {
@@ -236,7 +210,7 @@ function Home({ teacher, mood, bubble, name, average, count, level, streak, menu
   return <section className="screen home-screen">
     <header className="topbar entrance">
       <Button variant="bare" size="bare" aria-label="Профиль" className={`lvl-avatar lvl-${level}`} onClick={() => go("profile")}>{name[0]}<em>{level}</em></Button>
-      <div className="streak"><Flame size={16} fill="currentColor"/><strong>{streak}</strong><span>{streak === 1 ? "день" : streak < 5 ? "дня" : "дней"}</span></div>
+      <div className="streak"><Flame size={16} fill="currentColor"/><strong>{streak}</strong><span>{daysWord(streak)}</span></div>
       <div className="menu-wrap">
         <Button size="icon" variant="soft" aria-label="Открыть меню" onClick={() => setMenuOpen(!menuOpen)}><MoreHorizontal /></Button>
         {menuOpen && <><div className="menu-scrim" onClick={() => setMenuOpen(false)} /><div className="quick-menu">
@@ -328,7 +302,7 @@ function Sheet({ title, text, ok, danger, onOk, onCancel }: { title: string; tex
   </div></div>;
 }
 
-function Quiz({ teacher, mood, index, selected, checked, saving, setSelected, checkAnswer, nextQuestion, go }: { teacher: Teacher; mood: Mood; index: number; selected: number | null; checked: boolean; saving: boolean; setSelected: (v: number) => void; checkAnswer: () => void; nextQuestion: () => void; go: (s: Screen) => void }) {
+function Quiz({ teacher, mood, index, selected, checked, setSelected, checkAnswer, nextQuestion, go }: { teacher: Teacher; mood: Mood; index: number; selected: number | null; checked: boolean; setSelected: (v: number) => void; checkAnswer: () => void; nextQuestion: () => void; go: (s: Screen) => void }) {
   const question = questions[index];
   if (!question) return null;
   return <section className="screen quiz-screen">
@@ -341,7 +315,7 @@ function Quiz({ teacher, mood, index, selected, checked, saving, setSelected, ch
         return <Button variant="bare" size="bare" key={answer} className={`answer ${selected === ai ? "selected" : ""} ${ok ? "correct" : ""} ${bad ? "wrong shake" : ""}`} onClick={() => !checked && setSelected(ai)}><span>{String.fromCharCode(65 + ai)}</span>{answer}{ok && <Check size={20}/>}</Button>;
       })}
     </div>{checked && <div className="feedback entrance"><strong>{selected === question.correct ? "Точно!" : "Почти."}</strong><span>{question.hint}</span></div>}</main>
-    <footer className="sticky-action"><Button variant="primary" size="lg" className="w-full press" disabled={selected === null || saving} onClick={checked ? nextQuestion : checkAnswer}>{saving ? "Сохраняем…" : checked ? (index === questions.length - 1 ? "Результат" : "Дальше") : "Проверить"}</Button></footer>
+    <footer className="sticky-action"><Button variant="primary" size="lg" className="w-full press" disabled={selected === null} onClick={checked ? nextQuestion : checkAnswer}>{checked ? (index === questions.length - 1 ? "Результат" : "Дальше") : "Проверить"}</Button></footer>
   </section>;
 }
 
@@ -367,13 +341,13 @@ function StreakScreen({ teacher, reward, next }: { teacher: Teacher; reward: Rew
     <div className="result-actions"><Button variant="primary" size="lg" className="w-full press" onClick={next}>На главную</Button></div></section>;
 }
 
-const dateOf = (s: string) => new Date(s).toLocaleDateString("ru-RU", { day: "numeric", month: "short" });
+const dateOf = (s: string) => new Date(`${s}T12:00:00`).toLocaleDateString("ru-RU", { day: "numeric", month: "short" });
 
-function ExamRowView({ e, i, open }: { e: ExamRow; i: number; open: (e: ExamRow) => void }) {
-  return <Button variant="bare" size="bare" className="history-row entrance" style={{ animationDelay: `${i * 50}ms` }} onClick={() => open(e)}><div className="history-icon"><Check/></div><div><strong>{e.topic_name}</strong><span>{dateOf(e.created_at)}</span></div><b>{e.score}</b></Button>;
+function ExamRowView({ e, i, open }: { e: Exam; i: number; open: (e: Exam) => void }) {
+  return <Button variant="bare" size="bare" className="history-row entrance" style={{ animationDelay: `${i * 50}ms` }} onClick={() => open(e)}><div className="history-icon"><Check/></div><div><strong>{e.topic}</strong><span>{dateOf(e.date)}</span></div><b>{e.score}</b></Button>;
 }
 
-function ProfileScreen({ profile, progress, items, average, studied, go, open }: { profile: DemoProfile; progress: Progress; items: ExamRow[]; average: string; studied: number; go: (s: Screen) => void; open: (e: ExamRow) => void }) {
+function ProfileScreen({ profile, progress, items, average, studied, go, open }: { profile: DemoProfile; progress: Progress; items: Exam[]; average: string; studied: number; go: (s: Screen) => void; open: (e: Exam) => void }) {
   const { lvl, pct, left } = levelProgress(progress.xp);
   const earned = BADGES.filter((b) => progress.badges.includes(b.id)).length;
   return <section className="screen content-screen notebook-screen"><BackHeader title="Мой блокнот" onBack={() => go("home")} /><main className={`content-body notebook lvl-${lvl}`}>
@@ -395,17 +369,15 @@ function ProfileScreen({ profile, progress, items, average, studied, go, open }:
   </main></section>;
 }
 
-function HistoryScreen({ items, average, go, open }: { items: ExamRow[]; average: string; go: (s: Screen) => void; open: (e: ExamRow) => void }) {
+function HistoryScreen({ items, average, go, open }: { items: Exam[]; average: string; go: (s: Screen) => void; open: (e: Exam) => void }) {
   return <section className="screen content-screen"><BackHeader title="История" onBack={() => go("home")} action={<div className="mini-score"><Star size={15} fill="currentColor"/>{average}</div>}/><main className="content-body"><div className="section-title"><h3>Экзамены</h3><span>{items.length}</span></div>{items.length ? items.map((e, i) => <ExamRowView key={e.id} e={e} i={i} open={open}/>) : <div className="empty-state"><Sparkles/><p>Заверши первую тему, и здесь появится твой прогресс.</p></div>}</main></section>;
 }
 
-function ExamDetail({ exam, go }: { exam: ExamRow; go: (s: Screen) => void }) {
-  const [rows, setRows] = useState<AnswerRow[] | null>(null);
-  useEffect(() => { loadAnswers(exam.id).then(setRows).catch(() => setRows([])); }, [exam.id]);
-  return <section className="screen content-screen"><BackHeader title={exam.topic_name} onBack={() => go("history")} action={<div className="mini-score"><Star size={15} fill="currentColor"/>{exam.score}</div>}/><main className="content-body">
-    <span className="eyebrow">{dateOf(exam.created_at)} · {exam.correct_count} из {exam.total_count}</span>
-    {!rows ? <div className="empty-state"><p>Загружаем…</p></div> : rows.map((r, i) => <div key={r.id} className="exam-question entrance" style={{ animationDelay: `${i * 60}ms` }}>
-      <h3>{r.question_text}</h3><div className="answers">{(r.options as string[]).map((o, ai) => { const ok = o === r.correct_answer; const bad = o === r.user_answer && !ok; return <div key={o} className={`answer ${ok ? "correct" : ""} ${bad ? "wrong" : ""}`}><span>{String.fromCharCode(65 + ai)}</span>{o}{ok && <Check size={20}/>}{bad && <X size={20}/>}</div>; })}</div>
+function ExamDetail({ exam, go }: { exam: Exam; go: (s: Screen) => void }) {
+  return <section className="screen content-screen"><BackHeader title={exam.topic} onBack={() => go("history")} action={<div className="mini-score"><Star size={15} fill="currentColor"/>{exam.score}</div>}/><main className="content-body">
+    <span className="eyebrow">{dateOf(exam.date)} · {exam.correct} из {exam.total}</span>
+    {exam.answers.map((r, i) => <div key={i} className="exam-question entrance" style={{ animationDelay: `${i * 60}ms` }}>
+      <h3>{r.question}</h3><div className="answers">{r.options.map((o, ai) => { const ok = o === r.correct; const bad = o === r.user && !ok; return <div key={o} className={`answer ${ok ? "correct" : ""} ${bad ? "wrong" : ""}`}><span>{String.fromCharCode(65 + ai)}</span>{o}{ok && <Check size={20}/>}{bad && <X size={20}/>}</div>; })}</div>
     </div>)}
   </main></section>;
 }
