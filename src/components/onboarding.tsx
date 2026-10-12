@@ -1,35 +1,28 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { ArrowLeft, Check, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { characterImages, type Teacher } from "@/lib/characters";
-import { supabase } from "@/integrations/supabase/client";
 
 export type DemoProfile = { email: string; name: string; teacher: Teacher; detail: string; dark: boolean };
 export const explanationOptions = [["short", "Коротко"], ["detailed", "Подробно"], ["steps", "Шаг за шагом"]] as const;
 
-export function Onboarding({ authed, initialName = "", teacher, setTeacher, detail, setDetail, dark, setDark, onComplete }: {
-  authed: boolean; initialName?: string;
+export function Onboarding({ teacher, setTeacher, detail, setDetail, dark, setDark, onComplete }: {
   teacher: Teacher; setTeacher: (value: Teacher) => void; detail: string; setDetail: (value: string) => void;
   dark: boolean; setDark: (value: boolean) => void; onComplete: (profile: DemoProfile) => void;
 }) {
-  const [step, setStep] = useState<0 | 1 | 2>(authed ? 1 : 0);
+  const [step, setStep] = useState<0 | 1 | 2>(0);
   const [mode, setMode] = useState<"signup" | "signin">("signup");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [name, setName] = useState(initialName);
-  const [busy, setBusy] = useState(false);
+  const [name, setName] = useState("");
   const [error, setError] = useState("");
-  useEffect(() => { if (authed && step === 0) setStep(1); }, [authed, step]);
   const titles = [mode === "signup" ? "Начнём знакомство" : "С возвращением!", "Как тебя зовут?", "Как тебе удобнее?"];
 
-  async function auth(event: React.FormEvent) {
+  function auth(event: React.FormEvent) {
     event.preventDefault();
-    setBusy(true); setError("");
-    const creds = { email: email.trim(), password };
-    const { error } = mode === "signup" ? await supabase.auth.signUp({ ...creds, options: { emailRedirectTo: window.location.origin } }) : await supabase.auth.signInWithPassword(creds);
-    setBusy(false);
-    if (error) setError(mode === "signin" ? "Неверный email или пароль." : error.message.includes("registered") ? "Такой email уже есть — войди." : "Не получилось зарегистрироваться. Пароль — минимум 6 символов.");
-    else setPassword("");
+    if (password.length < 6) { setError("Пароль — минимум 6 символов."); return; }
+    setError("");
+    setStep(1);
   }
 
   return <section className="screen content-screen onboarding-screen">
@@ -43,9 +36,9 @@ export function Onboarding({ authed, initialName = "", teacher, setTeacher, deta
         <div className="onboarding-mascots"><img src={characterImages.yuni.happy} alt="Юни" /><img src={characterImages.rei.happy} alt="Рэй" /></div>
         <form className="onboarding-form" onSubmit={auth}>
           <label className="onboarding-field">Email<input type="email" autoComplete="email" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" /></label>
-          <label className="onboarding-field">Пароль<input type="password" autoComplete={mode === "signup" ? "new-password" : "current-password"} required minLength={6} value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Пароль" /></label>
+          <label className="onboarding-field">Пароль<input type="password" autoComplete={mode === "signup" ? "new-password" : "current-password"} required value={password} onChange={(event) => { setPassword(event.target.value); setError(""); }} placeholder="Минимум 6 символов" /></label>
           {error && <p className="onboarding-error" role="alert">{error}</p>}
-          <Button type="submit" variant="primary" size="lg" className="onboarding-next" disabled={busy || !email.trim() || !password}>{mode === "signup" ? "Продолжить" : "Войти"}<ChevronRight size={20} /></Button>
+          <Button type="submit" variant="primary" size="lg" className="onboarding-next" disabled={!email.trim() || password.length < 6}>{mode === "signup" ? "Продолжить" : "Войти"}<ChevronRight size={20} /></Button>
           <Button type="button" variant="link" onClick={() => { setMode(mode === "signup" ? "signin" : "signup"); setError(""); }}>{mode === "signup" ? "Уже есть аккаунт? Войти" : "Нет аккаунта? Регистрация"}</Button>
         </form>
       </>}
