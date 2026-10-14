@@ -162,7 +162,7 @@ function App() {
       const today = isoDay(new Date());
       const before = progress;
       const { streak, best } = nextStreak(before.last || null, before.streak, before.maxStreak, today);
-      const grew = streak > before.streak || before.last !== today;
+      const grew = streak > before.streak;
       const nextBase: Progress = {
         ...before,
         xp: before.xp + xp,
@@ -193,7 +193,7 @@ function App() {
           early={() => { say("Рано!", "sad"); teacherReply("Рано, сначала разберём тему.", 400); }}
           startQuiz={() => { setQuestionIndex(0); setSelected(null); setChecked(false); setPicks([]); setMood("wait"); go("quiz"); }} />}
         {screen === "quiz" && <Quiz teacher={teacher} mood={mood} index={questionIndex} selected={selected} checked={checked} setSelected={setSelected} checkAnswer={checkAnswer} nextQuestion={nextQuestion} go={go} />}
-        {screen === "result" && reward && <Result teacher={teacher} reward={reward} next={() => go("streak")} />}
+        {screen === "result" && reward && <Result teacher={teacher} reward={reward} next={() => go(reward.grew ? "streak" : "home")} />}
         {screen === "streak" && reward && <StreakScreen teacher={teacher} reward={reward} next={() => go("home")} />}
         {screen === "history" && <HistoryScreen items={exams} average={average} go={go} open={(e) => { setOpenExam(e); go("exam"); }} />}
         {screen === "exam" && openExam && <ExamDetail exam={openExam} go={go} />}
