@@ -1,6 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { ArrowLeft, ArrowUp, Check, ChevronRight, Flag, Flame, History, LogOut, MoreHorizontal, Paperclip, RotateCcw, Settings, Sparkles, Star, X, BookOpen, UserRound } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { useServerFn } from "@tanstack/react-start";
+import { askTutor } from "@/lib/tutor.functions";
+const STORE_KEY = "znayuni-state-v1";
 
 import { Button } from "@/components/ui/button";
 import { Onboarding, explanationOptions, type DemoProfile } from "@/components/onboarding";
@@ -70,7 +73,7 @@ const examples = ["Дроби", "Скорость в физике", "Време�
 const pick = <T,>(a: [T, ...T[]] | T[]): T => { const value = a[Math.floor(Math.random() * a.length)]; if (value === undefined) throw new Error("Empty selection"); return value; };
 const fmt = (n: number) => n.toFixed(1).replace(".", ",");
 
-function detectSubject(t: string) {
+export function detectSubject(t: string) {
   const s = t.toLowerCase();
   if (/дроб|числ|урав|матем|процент|алгебр|геометр/.test(s)) return "math";
   if (/физик|скорост|сил|энерг/.test(s)) return "physics";
@@ -101,6 +104,36 @@ function App() {
   const [exams, setExams] = useState<Exam[]>([]);
   const [openExam, setOpenExam] = useState<Exam | null>(null);
 
+  const ask = useServerFn(askTutor);
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(STORE_KEY);
+      if (raw) {
+        const s = JSON.parse(raw);
+        if (s.profile) { setProfile(s.profile); setTeacher(s.profile.teacher ?? "yuni"); }
+        if (Array.isArray(s.messages)) setMessages(s.messages);
+        if (Array.isArray(s.exams)) setExams(s.exams);
+        if (s.progress) setProgress({ ...emptyProgress, ...s.progress });
+        if (typeof s.topic === "string") setTopic(s.topic);
+        if (typeof s.detail === "string") setDetail(s.detail);
+        if (typeof s.dark === "boolean") setDark(s.dark);
+        if (typeof s.sound === "boolean") setSound(s.sound);
+        if (typeof s.solved === "number") setSolved(s.solved);
+      }
+    } catch { /* ignore broken storage */ }
+    setLoaded(true);
+  }, []);
+  useEffect(() => {
+    if (!loaded) return;
+    try {
+      if (!profile) { localStorage.removeItem(STORE_KEY); return; }
+      // Photos are not stored to keep storage small.
+      const msgs = messages.map((m) => ({ from: m.from, text: m.text }));
+      localStorage.setItem(STORE_KEY, JSON.stringify({ profile: { ...profile, teacher, detail, dark }, messages: msgs, exams, progress, topic, detail, dark, sound, solved }));
+    } catch { /* storage full */ }
+  }, [loaded, profile, teacher, messages, exams, progress, topic, detail, dark, sound, solved]);
+
   useEffect(() => { document.documentElement.classList.toggle("dark", dark); }, [dark]);
   useEffect(() => { setBubble(pick(teacherCopy[teacher].greetings)); setMood("wait"); }, [teacher]);
 
@@ -117,28 +150,25 @@ function App() {
     setReward(null); setOpenExam(null); setSolved(0); setTopic("Новая тема"); setScreen("home");
   }
 
-  function teacherReply(text: string, delay = 900) {
-    setTyping(true);
-    window.setTimeout(() => { setTyping(false); setMessages((o) => [...o, { from: "teacher", text }]); }, delay);
-  }
-
-  function send(text: string, image?: string) {
+  async function send(text: string, image?: string) {
     const clean = text.trim();
-    if (!clean && !image) return;
-    setMessages((o) => [...o, { from: "user", text: clean || "Фото задания", image }]);
-    const isAnswer = /^\s*-?\d+([.,]\d+)?\s*$/.test(clean) && messages.some((m) => m.text.includes("Задача"));
-    if (isAnswer) {
-      const ok = clean.replace(",", ".") === "15";
-      if (ok) { setSolved((v) => v + 1); say("Верно! Ура!", "happy"); teacherReply("Верно! ¾ от 20 — это 15. Можешь начинать экзамен, флажок справа."); }
-      else { say("Ой, не то…", "sad"); teacherReply("Почти. Подсказка: раздели 20 на 4, затем умножь на 3. Попробуй ещё раз."); }
-      return;
-    }
-    const subject = image ? "math" : detectSubject(clean);
-    if (!subject) { say("Хм-м?", "listen", 0); teacherReply("Не совсем понял предмет. Это математика, физика или английский?"); return; }
+    if ((!clean && !image) || typing) return;
+    const userMsg: Message = { from: "user", text: clean || "Фото задания", image };
+    const next = [...messages, userMsg];
+    setMessages(next);
     if (!messages.length) setTopic(clean || "Задание с фото");
-    say("Ясно!", "happy");
-    teacherReply(`Отлично, разбираем «${clean || "задание с фото"}». Главная идея: дробь показывает, сколько частей целого мы взяли. ¾ — это три части из четырёх.`);
-    window.setTimeout(() => teacherReply("Задача: сколько будет ¾ от 20? Напиши ответ числом.", 700), 1100);
+    say("Хм-м…", "listen", 0);
+    setTyping(true);
+    try {
+      const res = await ask({ data: {
+        teacher, style: detail,
+        history: next.slice(-30).map((m) => ({ role: m.from === "user" ? "user" as const : "model" as const, text: m.text.slice(0, 4000) })),
+      } });
+      if (res.ok) { setMessages((o) => [...o, { from: "teacher", text: res.text }]); say("Ясно!", "happy"); }
+      else { setMessages((o) => [...o, { from: "teacher", text: `⚠ ${res.error}` }]); say("Ой…", "sad"); }
+    } catch {
+      setMessages((o) => [...o, { from: "teacher", text: "⚠ Нет связи с учителем. Попробуй ещё раз." }]); say("Ой…", "sad");
+    } finally { setTyping(false); }
   }
 
   function checkAnswer() {
@@ -190,7 +220,7 @@ function App() {
           onTap={() => say(pick(copy.taps), "happy", 1200)}
           startTopic={() => { setMessages([]); setSolved(0); setTopic("Новая тема"); setBubble(pick(copy.greetings)); setMood("listen"); go("chat"); }} go={go} />}
         {screen === "chat" && <Chat teacher={teacher} mood={mood} setMood={setMood} bubble={bubble} setBubble={setBubble} messages={messages} typing={typing} solved={solved} send={send} go={go}
-          early={() => { say("Рано!", "sad"); teacherReply("Рано, сначала разберём тему.", 400); }}
+          early={() => { say("Рано!", "sad"); setMessages((o) => [...o, { from: "teacher", text: "Рано, сначала разберём тему." }]); }}
           startQuiz={() => { setQuestionIndex(0); setSelected(null); setChecked(false); setPicks([]); setMood("wait"); go("quiz"); }} />}
         {screen === "quiz" && <Quiz teacher={teacher} mood={mood} index={questionIndex} selected={selected} checked={checked} setSelected={setSelected} checkAnswer={checkAnswer} nextQuestion={nextQuestion} go={go} />}
         {screen === "result" && reward && <Result teacher={teacher} reward={reward} next={() => go(reward.grew ? "streak" : "home")} />}
