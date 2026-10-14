@@ -73,7 +73,7 @@ const examples = ["Дроби", "Скорость в физике", "Време�
 const pick = <T,>(a: [T, ...T[]] | T[]): T => { const value = a[Math.floor(Math.random() * a.length)]; if (value === undefined) throw new Error("Empty selection"); return value; };
 const fmt = (n: number) => n.toFixed(1).replace(".", ",");
 
-function detectSubject(t: string) {
+export function detectSubject(t: string) {
   const s = t.toLowerCase();
   if (/дроб|числ|урав|матем|процент|алгебр|геометр/.test(s)) return "math";
   if (/физик|скорост|сил|энерг/.test(s)) return "physics";
@@ -220,7 +220,7 @@ function App() {
           onTap={() => say(pick(copy.taps), "happy", 1200)}
           startTopic={() => { setMessages([]); setSolved(0); setTopic("Новая тема"); setBubble(pick(copy.greetings)); setMood("listen"); go("chat"); }} go={go} />}
         {screen === "chat" && <Chat teacher={teacher} mood={mood} setMood={setMood} bubble={bubble} setBubble={setBubble} messages={messages} typing={typing} solved={solved} send={send} go={go}
-          early={() => { say("Рано!", "sad"); teacherReply("Рано, сначала разберём тему.", 400); }}
+          early={() => { say("Рано!", "sad"); setMessages((o) => [...o, { from: "teacher", text: "Рано, сначала разберём тему." }]); }}
           startQuiz={() => { setQuestionIndex(0); setSelected(null); setChecked(false); setPicks([]); setMood("wait"); go("quiz"); }} />}
         {screen === "quiz" && <Quiz teacher={teacher} mood={mood} index={questionIndex} selected={selected} checked={checked} setSelected={setSelected} checkAnswer={checkAnswer} nextQuestion={nextQuestion} go={go} />}
         {screen === "result" && reward && <Result teacher={teacher} reward={reward} next={() => go(reward.grew ? "streak" : "home")} />}
