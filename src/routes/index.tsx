@@ -3,6 +3,7 @@ import { ArrowLeft, ArrowUp, Check, ChevronRight, Flag, Flame, History, LogOut, 
 import { useEffect, useRef, useState } from "react";
 import { DefaultChatTransport, readUIMessageStream } from "ai";
 import { MessageResponse } from "@/components/ai-elements/message";
+import { PromptInput, PromptInputTextarea, PromptInputFooter, PromptInputSubmit } from "@/components/ai-elements/prompt-input";
 import { prepareTutorPhoto, restoreMessages, toTutorMessages, type TutorMessage } from "@/lib/tutor-chat";
 const STORE_KEY = "znayuni-state-v1";
 
@@ -283,13 +284,16 @@ function BackHeader({ title, onBack, action }: { title: string; onBack: () => vo
   return <header className="page-header"><Button variant="soft" size="icon" onClick={onBack} aria-label="Назад"><ArrowLeft/></Button><h1>{title}</h1><div className="header-action">{action}</div></header>;
 }
 
-function Chat({ teacher, mood, setMood, bubble, setBubble, messages, typing, solved, send, go, early, startQuiz }: { teacher: Teacher; mood: Mood; setMood: (m: Mood) => void; bubble: string; setBubble: (s: string) => void; messages: Message[]; typing: boolean; solved: number; send: (t: string, img?: string) => void; go: (s: Screen) => void; early: () => void; startQuiz: () => void }) {
+function Chat({ teacher, mood, setMood, bubble, setBubble, messages, typing, solved, send, go, early, startQuiz, error, stop }: { teacher: Teacher; mood: Mood; setMood: (m: Mood) => void; bubble: string; setBubble: (s: string) => void; messages: Message[]; typing: boolean; solved: number; send: (t: string, img?: string) => void; go: (s: Screen) => void; early: () => void; startQuiz: () => void; error: string; stop: () => void }) {
   const [text, setText] = useState("");
   const [image, setImage] = useState<string>();
   const [shake, setShake] = useState(0);
   const [confirm, setConfirm] = useState(false);
   const feed = useRef<HTMLDivElement>(null);
   const file = useRef<HTMLInputElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
+  const [photoError, setPhotoError] = useState("");
+  const [preparing, setPreparing] = useState(false);
   const ready = solved > 0;
 
   useEffect(() => { feed.current?.scrollTo({ top: feed.current.scrollHeight, behavior: "smooth" }); }, [messages, typing]);
@@ -298,7 +302,8 @@ function Chat({ teacher, mood, setMood, bubble, setBubble, messages, typing, sol
     return () => window.clearTimeout(t);
   }, [messages, text, setMood, setBubble]);
 
-  function submit(t = text) { send(t, image); setText(""); setImage(undefined); }
+  useEffect(() => { if (!typing) input.current?.focus(); }, [typing]);
+  function submit(t = text) { if (typing || preparing || (!t.trim() && !image)) return; send(t, image); setText(""); setImage(undefined); input.current?.focus(); }
 
   return <section className={`screen chat-screen tone-${teacher}`}>
     <BackHeader title={teacherCopy[teacher].name} onBack={() => go("home")} />
@@ -312,23 +317,24 @@ function Chat({ teacher, mood, setMood, bubble, setBubble, messages, typing, sol
         const first = m.from === "teacher" && messages[i - 1]?.from !== "teacher";
         return <div key={i} className={`row ${m.from}`}>
           {m.from === "teacher" && (first ? <img className="mini-avatar" src={characterImages[teacher].happy} alt="" /> : <span className="mini-avatar" />)}
-          <div className={`message ${m.from}`}>{m.image && <img className="msg-img" src={m.image} alt="Фото задания" />}{m.text}</div>
+          <div className={`message ${m.from}`}>{m.image && <img className="msg-img" src={m.image} alt="Фото задания" />}{m.from === "teacher" ? <MessageResponse>{m.text}</MessageResponse> : m.text}</div>
         </div>;
       })}
       {typing && <div className="row teacher"><img className="mini-avatar" src={characterImages[teacher].happy} alt="" /><div className="message teacher typing"><i/><i/><i/></div></div>}
     </div>
     <div className="composer-wrap">
+      {(error || photoError) && <p className="onboarding-error chat-error" role="alert">{photoError || error}</p>}
       {image && <div className="attach-preview pop"><img src={image} alt="Превью" /><Button variant="bare" size="bare" onClick={() => setImage(undefined)} aria-label="Убрать фото"><X size={14}/></Button></div>}
-      <form className="composer" onSubmit={(e) => { e.preventDefault(); submit(); }}>
-        <input ref={file} type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) setImage(URL.createObjectURL(f)); e.target.value = ""; }} />
-        <Button variant="bare" size="bare" type="button" className="round-btn" aria-label="Прикрепить фото" onClick={() => file.current?.click()}><Paperclip size={19}/></Button>
-        <div className="field">
-          <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Сообщение" aria-label="Сообщение" />
-          {(text.trim() || image) && <Button variant="bare" size="bare" type="submit" className="send pop" aria-label="Отправить"><ArrowUp size={18}/></Button>}
-        </div>
+      <input ref={file} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ""; if (!f) return; setPreparing(true); setPhotoError(""); try { setImage(await prepareTutorPhoto(f)); } catch (err) { setPhotoError(err instanceof Error ? err.message : "Не удалось прочитать фото."); } finally { setPreparing(false); } }} />
+      <PromptInput className="tutor-composer" onSubmit={() => submit()}>
+        <PromptInputTextarea ref={input} autoFocus value={text} maxLength={4000} onChange={(e) => setText(e.target.value)} placeholder="Сообщение" aria-label="Сообщение" />
+        <PromptInputFooter>
+        <Button variant="bare" size="bare" type="button" disabled={typing || preparing} className="round-btn" aria-label="Прикрепить фото" title="Прикрепить фото" onClick={() => file.current?.click()}><Paperclip size={19}/></Button>
+        <PromptInputSubmit variant="bare" className="tutor-send" status={typing ? "streaming" : "ready"} onStop={stop} disabled={!typing && (preparing || (!text.trim() && !image))} aria-label={typing ? "Остановить" : "Отправить"}>{typing ? <X size={18}/> : <ArrowUp size={18}/>}</PromptInputSubmit>
         <Button variant="bare" size="bare" type="button" key={shake} className={`round-btn exam ${ready ? "ready" : ""} ${shake ? "shake" : ""}`} aria-label="Начать экзамен"
           onClick={() => { if (ready) setConfirm(true); else { setShake((s) => s + 1); early(); } }}><Flag size={18}/></Button>
-      </form>
+        </PromptInputFooter>
+      </PromptInput>
     </div>
     {confirm && <Sheet title="Начать экзамен?" text="Три вопроса по теме. Подсказок не будет." ok="Начать" onOk={() => { setConfirm(false); startQuiz(); }} onCancel={() => setConfirm(false)} />}
   </section>;
