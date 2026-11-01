@@ -8,3 +8,8 @@
 - [x] Add registration → name and mascot → explanation and theme → home.
 - [x] Connect profile and menu to in-memory demo data without external services.
 - [x] Test the ordered flow and verify existing styling and theme selection.
+
+# Tutor with photos
+- [ ] Replace direct Gemini calls with the requested Lovable AI model.
+- [ ] Send photos with questions, preserve preview/removal and save chat history locally.
+- [ ] Verify an actual photo answer and history restoration.

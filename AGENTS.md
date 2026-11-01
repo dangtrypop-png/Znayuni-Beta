@@ -11,5 +11,8 @@
 
 - Keep the uploaded app as one mobile-first React experience with internal screen state; this preserves its existing navigation and learning flow.
 - Define the paper-comic visual system in src/styles.css and expose controls through shared Button variants; this keeps every screen consistent.
-- Keep demo data in React state only, including onboarding and learning progress; no persistence or backend integrations are needed for this interface prototype.
+- Keep onboarding and progress client-side and preserve the existing versioned localStorage state; no database-backed login is required for the prototype.
 - Keep onboarding in a shared frontend component within the existing internal-screen experience; this makes the ordered setup flow independent of learning screens.
+- Keep tutor prompts, gateway credentials and model calls in server-only modules behind the streaming tutor route; this prevents secret leakage and preserves the existing internal-screen chat.
+- Use shared tutor validation and inline compressed image data for transport and local history; object URLs cannot survive reloads or be read by the model.
+- Render tutor answers and input with AI Elements while retaining the existing transcript and attachment controls; this preserves working navigation and paper-comic styling.

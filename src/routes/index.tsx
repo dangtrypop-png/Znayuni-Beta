@@ -1,8 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { ArrowLeft, ArrowUp, Check, ChevronRight, Flag, Flame, History, LogOut, MoreHorizontal, Paperclip, RotateCcw, Settings, Sparkles, Star, X, BookOpen, UserRound } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { useServerFn } from "@tanstack/react-start";
-import { askTutor } from "@/lib/tutor.functions";
+import { DefaultChatTransport, readUIMessageStream } from "ai";
+import { MessageResponse } from "@/components/ai-elements/message";
+import { PromptInput, PromptInputTextarea, PromptInputFooter, PromptInputSubmit } from "@/components/ai-elements/prompt-input";
+import { prepareTutorPhoto, restoreMessages, toTutorMessages, type TutorMessage } from "@/lib/tutor-chat";
 const STORE_KEY = "znayuni-state-v1";
 
 import { Button } from "@/components/ui/button";
@@ -52,7 +54,7 @@ export const Route = createFileRoute("/")({
 
 type Screen = "home" | "chat" | "quiz" | "result" | "streak" | "history" | "exam" | "settings" | "profile";
 type Reward = { xp: number; score: number; streak: number; last: string; grew: boolean; up: boolean; level: number; badges: Badge[] };
-type Message = { from: "user" | "teacher"; text: string; image?: string | undefined };
+type Message = TutorMessage;
 type ExamAnswer = { question: string; options: string[]; user: string | null; correct: string };
 type Exam = { id: number; topic: string; score: number; correct: number; total: number; date: string; mascot: Teacher; answers: ExamAnswer[] };
 
@@ -104,7 +106,9 @@ function App() {
   const [exams, setExams] = useState<Exam[]>([]);
   const [openExam, setOpenExam] = useState<Exam | null>(null);
 
-  const ask = useServerFn(askTutor);
+  const sending = useRef(false);
+  const activeRequest = useRef<AbortController | null>(null);
+  const [chatError, setChatError] = useState("");
   const [loaded, setLoaded] = useState(false);
   useEffect(() => {
     try {
@@ -112,7 +116,7 @@ function App() {
       if (raw) {
         const s = JSON.parse(raw);
         if (s.profile) { setProfile(s.profile); setTeacher(s.profile.teacher ?? "yuni"); }
-        if (Array.isArray(s.messages)) setMessages(s.messages);
+        if (Array.isArray(s.messages)) setMessages(restoreMessages(s.messages));
         if (Array.isArray(s.exams)) setExams(s.exams);
         if (s.progress) setProgress({ ...emptyProgress, ...s.progress });
         if (typeof s.topic === "string") setTopic(s.topic);
@@ -128,10 +132,9 @@ function App() {
     if (!loaded) return;
     try {
       if (!profile) { localStorage.removeItem(STORE_KEY); return; }
-      // Photos are not stored to keep storage small.
-      const msgs = messages.map((m) => ({ from: m.from, text: m.text }));
+      const msgs = messages;
       localStorage.setItem(STORE_KEY, JSON.stringify({ profile: { ...profile, teacher, detail, dark }, messages: msgs, exams, progress, topic, detail, dark, sound, solved }));
-    } catch { /* storage full */ }
+    } catch { setChatError("Не хватает места в браузере: переписка не сохранена. Освободи место перед обновлением страницы."); }
   }, [loaded, profile, teacher, messages, exams, progress, topic, detail, dark, sound, solved]);
 
   useEffect(() => { document.documentElement.classList.toggle("dark", dark); }, [dark]);
@@ -145,6 +148,7 @@ function App() {
   const say = (text: string, m: Mood, back = 1600) => { setBubble(text); setMood(m); if (back) window.setTimeout(() => setMood("wait"), back); };
   function go(next: Screen) { setMenuOpen(false); setScreen(next); }
   function logout() {
+    activeRequest.current?.abort();
     setMenuOpen(false);
     setProfile(null); setMessages([]); setExams([]); setProgress(emptyProgress);
     setReward(null); setOpenExam(null); setSolved(0); setTopic("Новая тема"); setScreen("home");
@@ -152,7 +156,11 @@ function App() {
 
   async function send(text: string, image?: string) {
     const clean = text.trim();
-    if ((!clean && !image) || typing) return;
+    if ((!clean && !image) || sending.current) return;
+    sending.current = true;
+    const controller = new AbortController();
+    activeRequest.current = controller;
+    setChatError("");
     const userMsg: Message = { from: "user", text: clean || "Фото задания", image };
     const next = [...messages, userMsg];
     setMessages(next);
@@ -160,15 +168,18 @@ function App() {
     say("Хм-м…", "listen", 0);
     setTyping(true);
     try {
-      const res = await ask({ data: {
-        teacher, style: detail,
-        history: next.slice(-30).map((m) => ({ role: m.from === "user" ? "user" as const : "model" as const, text: m.text.slice(0, 4000) })),
-      } });
-      if (res.ok) { setMessages((o) => [...o, { from: "teacher", text: res.text }]); say("Ясно!", "happy"); }
-      else { setMessages((o) => [...o, { from: "teacher", text: `⚠ ${res.error}` }]); say("Ой…", "sad"); }
-    } catch {
-      setMessages((o) => [...o, { from: "teacher", text: "⚠ Нет связи с учителем. Попробуй ещё раз." }]); say("Ой…", "sad");
-    } finally { setTyping(false); }
+      const transport = new DefaultChatTransport({ api: "/api/tutor", body: { teacher, style: detail } });
+      const stream = await transport.sendMessages({ trigger: "submit-message", chatId: "tutor", messageId: undefined, messages: toTutorMessages(next), abortSignal: controller.signal });
+      let answer = "";
+      for await (const response of readUIMessageStream({ stream, terminateOnError: true })) {
+        answer = response.parts.filter((p) => p.type === "text").map((p) => p.text).join("");
+        setMessages([...next, { from: "teacher", text: answer }]);
+      }
+      if (!answer.trim()) throw new Error("Учитель не дал ответа на этот вопрос.");
+      say("Ясно!", "happy");
+    } catch (error) {
+      if (!controller.signal.aborted) { setChatError(error instanceof Error ? error.message : "Нет связи с учителем."); say("Ой…", "sad"); }
+    } finally { sending.current = false; setTyping(false); activeRequest.current = null; }
   }
 
   function checkAnswer() {
@@ -218,8 +229,8 @@ function App() {
           onComplete={(value) => { setProfile(value); setTeacher(value.teacher); setDetail(value.detail); setDark(value.dark); go("home"); }} /> : <>
         {screen === "home" && <Home teacher={teacher} mood={mood} bubble={bubble} name={copy.name} average={average} count={exams.length} level={level} streak={progress.streak} menuOpen={menuOpen} setMenuOpen={setMenuOpen}
           onTap={() => say(pick(copy.taps), "happy", 1200)}
-          startTopic={() => { setMessages([]); setSolved(0); setTopic("Новая тема"); setBubble(pick(copy.greetings)); setMood("listen"); go("chat"); }} go={go} />}
-        {screen === "chat" && <Chat teacher={teacher} mood={mood} setMood={setMood} bubble={bubble} setBubble={setBubble} messages={messages} typing={typing} solved={solved} send={send} go={go}
+          startTopic={() => { setBubble(pick(copy.greetings)); setMood("listen"); go("chat"); }} go={go} />}
+        {screen === "chat" && <Chat teacher={teacher} mood={mood} setMood={setMood} bubble={bubble} setBubble={setBubble} messages={messages} typing={typing} solved={solved} send={send} go={go} error={chatError} stop={() => activeRequest.current?.abort()}
           early={() => { say("Рано!", "sad"); setMessages((o) => [...o, { from: "teacher", text: "Рано, сначала разберём тему." }]); }}
           startQuiz={() => { setQuestionIndex(0); setSelected(null); setChecked(false); setPicks([]); setMood("wait"); go("quiz"); }} />}
         {screen === "quiz" && <Quiz teacher={teacher} mood={mood} index={questionIndex} selected={selected} checked={checked} setSelected={setSelected} checkAnswer={checkAnswer} nextQuestion={nextQuestion} go={go} />}
@@ -273,13 +284,16 @@ function BackHeader({ title, onBack, action }: { title: string; onBack: () => vo
   return <header className="page-header"><Button variant="soft" size="icon" onClick={onBack} aria-label="Назад"><ArrowLeft/></Button><h1>{title}</h1><div className="header-action">{action}</div></header>;
 }
 
-function Chat({ teacher, mood, setMood, bubble, setBubble, messages, typing, solved, send, go, early, startQuiz }: { teacher: Teacher; mood: Mood; setMood: (m: Mood) => void; bubble: string; setBubble: (s: string) => void; messages: Message[]; typing: boolean; solved: number; send: (t: string, img?: string) => void; go: (s: Screen) => void; early: () => void; startQuiz: () => void }) {
+function Chat({ teacher, mood, setMood, bubble, setBubble, messages, typing, solved, send, go, early, startQuiz, error, stop }: { teacher: Teacher; mood: Mood; setMood: (m: Mood) => void; bubble: string; setBubble: (s: string) => void; messages: Message[]; typing: boolean; solved: number; send: (t: string, img?: string) => void; go: (s: Screen) => void; early: () => void; startQuiz: () => void; error: string; stop: () => void }) {
   const [text, setText] = useState("");
   const [image, setImage] = useState<string>();
   const [shake, setShake] = useState(0);
   const [confirm, setConfirm] = useState(false);
   const feed = useRef<HTMLDivElement>(null);
   const file = useRef<HTMLInputElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
+  const [photoError, setPhotoError] = useState("");
+  const [preparing, setPreparing] = useState(false);
   const ready = solved > 0;
 
   useEffect(() => { feed.current?.scrollTo({ top: feed.current.scrollHeight, behavior: "smooth" }); }, [messages, typing]);
@@ -288,7 +302,8 @@ function Chat({ teacher, mood, setMood, bubble, setBubble, messages, typing, sol
     return () => window.clearTimeout(t);
   }, [messages, text, setMood, setBubble]);
 
-  function submit(t = text) { send(t, image); setText(""); setImage(undefined); }
+  useEffect(() => { if (!typing) input.current?.focus(); }, [typing]);
+  function submit(t = text) { if (typing || preparing || (!t.trim() && !image)) return; send(t, image); setText(""); setImage(undefined); input.current?.focus(); }
 
   return <section className={`screen chat-screen tone-${teacher}`}>
     <BackHeader title={teacherCopy[teacher].name} onBack={() => go("home")} />
@@ -302,23 +317,24 @@ function Chat({ teacher, mood, setMood, bubble, setBubble, messages, typing, sol
         const first = m.from === "teacher" && messages[i - 1]?.from !== "teacher";
         return <div key={i} className={`row ${m.from}`}>
           {m.from === "teacher" && (first ? <img className="mini-avatar" src={characterImages[teacher].happy} alt="" /> : <span className="mini-avatar" />)}
-          <div className={`message ${m.from}`}>{m.image && <img className="msg-img" src={m.image} alt="Фото задания" />}{m.text}</div>
+          <div className={`message ${m.from}`}>{m.image && <img className="msg-img" src={m.image} alt="Фото задания" />}{m.from === "teacher" ? <MessageResponse>{m.text}</MessageResponse> : m.text}</div>
         </div>;
       })}
       {typing && <div className="row teacher"><img className="mini-avatar" src={characterImages[teacher].happy} alt="" /><div className="message teacher typing"><i/><i/><i/></div></div>}
     </div>
     <div className="composer-wrap">
+      {(error || photoError) && <p className="onboarding-error chat-error" role="alert">{photoError || error}</p>}
       {image && <div className="attach-preview pop"><img src={image} alt="Превью" /><Button variant="bare" size="bare" onClick={() => setImage(undefined)} aria-label="Убрать фото"><X size={14}/></Button></div>}
-      <form className="composer" onSubmit={(e) => { e.preventDefault(); submit(); }}>
-        <input ref={file} type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) setImage(URL.createObjectURL(f)); e.target.value = ""; }} />
-        <Button variant="bare" size="bare" type="button" className="round-btn" aria-label="Прикрепить фото" onClick={() => file.current?.click()}><Paperclip size={19}/></Button>
-        <div className="field">
-          <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Сообщение" aria-label="Сообщение" />
-          {(text.trim() || image) && <Button variant="bare" size="bare" type="submit" className="send pop" aria-label="Отправить"><ArrowUp size={18}/></Button>}
-        </div>
+      <input ref={file} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ""; if (!f) return; setPreparing(true); setPhotoError(""); try { setImage(await prepareTutorPhoto(f)); } catch (err) { setPhotoError(err instanceof Error ? err.message : "Не удалось прочитать фото."); } finally { setPreparing(false); } }} />
+      <PromptInput className="tutor-composer" onSubmit={() => submit()}>
+        <PromptInputTextarea ref={input} autoFocus value={text} maxLength={4000} onChange={(e) => setText(e.target.value)} placeholder="Сообщение" aria-label="Сообщение" />
+        <PromptInputFooter>
+        <Button variant="bare" size="bare" type="button" disabled={typing || preparing} className="round-btn" aria-label="Прикрепить фото" title="Прикрепить фото" onClick={() => file.current?.click()}><Paperclip size={19}/></Button>
+        <PromptInputSubmit variant="bare" className="tutor-send" status={typing ? "streaming" : "ready"} onStop={stop} disabled={!typing && (preparing || (!text.trim() && !image))} aria-label={typing ? "Остановить" : "Отправить"}>{typing ? <X size={18}/> : <ArrowUp size={18}/>}</PromptInputSubmit>
         <Button variant="bare" size="bare" type="button" key={shake} className={`round-btn exam ${ready ? "ready" : ""} ${shake ? "shake" : ""}`} aria-label="Начать экзамен"
           onClick={() => { if (ready) setConfirm(true); else { setShake((s) => s + 1); early(); } }}><Flag size={18}/></Button>
-      </form>
+        </PromptInputFooter>
+      </PromptInput>
     </div>
     {confirm && <Sheet title="Начать экзамен?" text="Три вопроса по теме. Подсказок не будет." ok="Начать" onOk={() => { setConfirm(false); startQuiz(); }} onCancel={() => setConfirm(false)} />}
   </section>;

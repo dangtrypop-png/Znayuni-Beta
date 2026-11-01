@@ -338,3 +338,10 @@ body { background: var(--paper-edge); }
 @keyframes note-reveal { from { opacity: 0; transform: translateY(16px) scale(.8); } to { opacity: 1; transform: none; } }
 @keyframes flame-flicker { 50% { transform: scale(1.06, .94) rotate(-3deg); } }
 @media (prefers-reduced-motion: reduce) { .celebrate-mascot, .reveal, .paper-flame { animation: none; } }
+
+.tutor-composer [data-slot="input-group"] { background:var(--cream); border:1.5px solid var(--foreground); border-radius:5px 9px 4px 8px; box-shadow:var(--control-shadow); rotate:-.7deg; }
+.tutor-composer textarea { min-height:48px; max-height:120px; width:100%; padding:12px; color:var(--foreground); font:16px/1.4 var(--font-sans); }
+.tutor-composer [data-align="block-end"] { padding:4px 8px 8px; }
+.tutor-send { width:36px; height:36px; min-width:36px; padding:0; border:1px solid var(--foreground); border-radius:4px; background:var(--primary); color:var(--primary-foreground); margin-left:auto; }
+.chat-error { font-size:13px; line-height:1.4; margin-bottom:10px; overflow-wrap:anywhere; }
+.message { overflow-wrap:anywhere; }
