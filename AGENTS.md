@@ -16,3 +16,4 @@
 - Keep tutor prompts, gateway credentials and model calls in server-only modules behind the streaming tutor route; this prevents secret leakage and preserves the existing internal-screen chat.
 - Use shared tutor validation and inline compressed image data for transport and local history; object URLs cannot survive reloads or be read by the model.
 - Render tutor answers and input with AI Elements while retaining the existing transcript and attachment controls; this preserves working navigation and paper-comic styling.
+- Keep tutor follow-up suggestions in a shared frontend control using the existing send flow without consuming drafts or pending photos; this preserves chat context and unsent work.

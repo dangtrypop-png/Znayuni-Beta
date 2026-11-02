@@ -5,6 +5,7 @@ import { DefaultChatTransport, readUIMessageStream } from "ai";
 import { MessageResponse } from "@/components/ai-elements/message";
 import { PromptInput, PromptInputTextarea, PromptInputFooter, PromptInputSubmit } from "@/components/ai-elements/prompt-input";
 import { prepareTutorPhoto, restoreMessages, toTutorMessages, type TutorMessage } from "@/lib/tutor-chat";
+import { TutorSuggestions } from "@/components/tutor-suggestions";
 const STORE_KEY = "znayuni-state-v1";
 
 import { Button } from "@/components/ui/button";
@@ -323,6 +324,7 @@ function Chat({ teacher, mood, setMood, bubble, setBubble, messages, typing, sol
       {typing && <div className="row teacher"><img className="mini-avatar" src={characterImages[teacher].happy} alt="" /><div className="message teacher typing"><i/><i/><i/></div></div>}
     </div>
     <div className="composer-wrap">
+      {messages.some((m) => m.from === "teacher" && !m.error && m.text.trim()) && <TutorSuggestions disabled={typing || preparing} onSend={(prompt) => send(prompt)} />}
       {(error || photoError) && <p className="onboarding-error chat-error" role="alert">{photoError || error}</p>}
       {image && <div className="attach-preview pop"><img src={image} alt="Превью" /><Button variant="bare" size="bare" onClick={() => setImage(undefined)} aria-label="Убрать фото"><X size={14}/></Button></div>}
       <input ref={file} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ""; if (!f) return; setPreparing(true); setPhotoError(""); try { setImage(await prepareTutorPhoto(f)); } catch (err) { setPhotoError(err instanceof Error ? err.message : "Не удалось прочитать фото."); } finally { setPreparing(false); } }} />
