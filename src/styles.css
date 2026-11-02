@@ -345,3 +345,8 @@ body { background: var(--paper-edge); }
 .tutor-send { width:36px; height:36px; min-width:36px; padding:0; border:1px solid var(--foreground); border-radius:4px; background:var(--primary); color:var(--primary-foreground); margin-left:auto; }
 .chat-error { font-size:13px; line-height:1.4; margin-bottom:10px; overflow-wrap:anywhere; }
 .message { overflow-wrap:anywhere; }
+.tutor-suggestions { display:flex; gap:10px; overflow-x:auto; padding:7px 5px 13px; margin:0 -5px 4px; }
+.tutor-suggestions .chip { flex:none; min-height:38px; padding:8px 10px; font-size:13px; white-space:nowrap; }
+.tutor-suggestions .chip:nth-child(1) { rotate:-2deg; background:var(--gold); }
+.tutor-suggestions .chip:nth-child(2) { rotate:2deg; background:var(--cream); }
+.tutor-suggestions .chip:nth-child(3) { rotate:-1deg; background:var(--sky); }
