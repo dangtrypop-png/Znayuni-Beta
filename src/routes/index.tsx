@@ -296,6 +296,7 @@ function Chat({ teacher, mood, setMood, bubble, setBubble, messages, typing, sol
   const [photoError, setPhotoError] = useState("");
   const [preparing, setPreparing] = useState(false);
   const ready = solved > 0;
+  const [open, setOpen] = useState(false);
 
   useEffect(() => { feed.current?.scrollTo({ top: feed.current.scrollHeight, behavior: "smooth" }); }, [messages, typing]);
   useEffect(() => {
@@ -303,8 +304,8 @@ function Chat({ teacher, mood, setMood, bubble, setBubble, messages, typing, sol
     return () => window.clearTimeout(t);
   }, [messages, text, setMood, setBubble]);
 
-  useEffect(() => { if (!typing) input.current?.focus(); }, [typing]);
-  function submit(t = text) { if (typing || preparing || (!t.trim() && !image)) return; send(t, image); setText(""); setImage(undefined); input.current?.focus(); }
+  useEffect(() => { if (!typing && open) input.current?.focus(); }, [typing, open]);
+  function submit(t = text) { if (typing || preparing || (!t.trim() && !image)) return; send(t, image); setText(""); setImage(undefined); setOpen(false); }
 
   return <section className={`screen chat-screen tone-${teacher}`}>
     <BackHeader title={teacherCopy[teacher].name} onBack={() => go("home")} />
@@ -324,6 +325,13 @@ function Chat({ teacher, mood, setMood, bubble, setBubble, messages, typing, sol
       {typing && <div className="row teacher"><img className="mini-avatar" src={characterImages[teacher].happy} alt="" /><div className="message teacher typing"><i/><i/><i/></div></div>}
     </div>
     <div className="composer-wrap">
+      {!open && !image ? <div className="composer-pills">
+        <Button variant="bare" size="bare" type="button" disabled={typing || preparing} className="round-btn" aria-label="Прикрепить фото" onClick={() => file.current?.click()}><Paperclip size={19}/></Button>
+        <Button variant="bare" size="bare" type="button" className="pill-input" onClick={() => setOpen(true)}>{text || "Спроси учителя…"}</Button>
+        <Button variant="bare" size="bare" type="button" key={shake} className={`round-btn exam ${ready ? "ready" : ""} ${shake ? "shake" : ""}`} aria-label="Начать экзамен"
+          onClick={() => { if (ready) setConfirm(true); else { setShake((s) => s + 1); early(); } }}><Flag size={18}/></Button>
+      </div> : <div className="composer-open">
+      <Button variant="bare" size="bare" type="button" className="composer-close" aria-label="Свернуть" onClick={() => setOpen(false)}><X size={14}/></Button>
       {messages.some((m) => m.from === "teacher" && !m.error && m.text.trim()) && <TutorSuggestions disabled={typing || preparing} onSend={(prompt) => send(prompt)} />}
       {(error || photoError) && <p className="onboarding-error chat-error" role="alert">{photoError || error}</p>}
       {image && <div className="attach-preview pop"><img src={image} alt="Превью" /><Button variant="bare" size="bare" onClick={() => setImage(undefined)} aria-label="Убрать фото"><X size={14}/></Button></div>}
@@ -337,6 +345,8 @@ function Chat({ teacher, mood, setMood, bubble, setBubble, messages, typing, sol
           onClick={() => { if (ready) setConfirm(true); else { setShake((s) => s + 1); early(); } }}><Flag size={18}/></Button>
         </PromptInputFooter>
       </PromptInput>
+      </div>}
+      {(error || photoError) && !open && <p className="onboarding-error chat-error" role="alert">{photoError || error}</p>}
     </div>
     {confirm && <Sheet title="Начать экзамен?" text="Три вопроса по теме. Подсказок не будет." ok="Начать" onOk={() => { setConfirm(false); startQuiz(); }} onCancel={() => setConfirm(false)} />}
   </section>;

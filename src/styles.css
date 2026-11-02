@@ -350,3 +350,14 @@ body { background: var(--paper-edge); }
 .tutor-suggestions .chip:nth-child(1) { rotate:-2deg; background:var(--gold); }
 .tutor-suggestions .chip:nth-child(2) { rotate:2deg; background:var(--cream); }
 .tutor-suggestions .chip:nth-child(3) { rotate:-1deg; background:var(--sky); }
+
+.chat-screen .teacher-card{height:64px;margin:0 24px 6px 38px}
+.chat-screen .teacher-card img{width:72px;height:84px;margin-top:-20px}
+.chat-screen .teacher-card .card-bubble{font-size:13px;padding:6px 10px}
+.composer-pills{display:flex;align-items:center;gap:10px}
+.pill-input{flex:1;min-width:0;height:46px;padding:0 18px;justify-content:flex-start;text-align:left;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;background:var(--cream);color:color-mix(in oklab,var(--foreground) 55%,transparent);border:1.5px solid var(--foreground);border-radius:999px;box-shadow:var(--control-shadow);rotate:-.6deg;font:16px var(--font-sans)}
+.composer-pills .round-btn:first-child{rotate:-4deg}.composer-pills .round-btn:last-child{rotate:5deg}
+.composer-open{position:relative;animation:composer-up .32s cubic-bezier(.22,1,.36,1)}
+.composer-close{position:absolute;right:-6px;top:-14px;z-index:2;width:28px;height:28px;border:1.5px solid var(--foreground);border-radius:50%;background:var(--cream);rotate:8deg}
+@keyframes composer-up{from{opacity:0;transform:translateY(30px) scaleY(.6);transform-origin:bottom}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.composer-open{animation:none}}
