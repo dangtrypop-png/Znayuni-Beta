@@ -354,6 +354,11 @@ body { background: var(--paper-edge); }
 .chat-screen .teacher-card{height:64px;margin:0 24px 6px 38px}
 .chat-screen .teacher-card img{width:72px;height:84px;margin-top:-20px}
 .chat-screen .teacher-card .card-bubble{font-size:13px;padding:6px 10px}
+.chat-screen{position:relative}
+.chat-screen .messages{min-height:0;padding-bottom:100px}
+.chat-screen:has(.composer-open) .messages{padding-bottom:280px}
+.chat-screen .composer-wrap{position:absolute;bottom:0;left:0;right:0;z-index:5;background:transparent;pointer-events:none}
+.chat-screen .composer-wrap>*{pointer-events:auto}
 .composer-pills{display:flex;align-items:center;gap:10px}
 .pill-input{flex:1;min-width:0;height:46px;padding:0 18px;justify-content:flex-start;text-align:left;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;background:var(--cream);color:color-mix(in oklab,var(--foreground) 55%,transparent);border:1.5px solid var(--foreground);border-radius:999px;box-shadow:var(--control-shadow);rotate:-.6deg;font:16px var(--font-sans)}
 .composer-pills .round-btn:first-child{rotate:-4deg}.composer-pills .round-btn:last-child{rotate:5deg}

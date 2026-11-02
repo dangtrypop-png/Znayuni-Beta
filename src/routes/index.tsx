@@ -304,7 +304,6 @@ function Chat({ teacher, mood, setMood, bubble, setBubble, messages, typing, sol
     return () => window.clearTimeout(t);
   }, [messages, text, setMood, setBubble]);
 
-  useEffect(() => { if (!typing && open) input.current?.focus(); }, [typing, open]);
   function submit(t = text) { if (typing || preparing || (!t.trim() && !image)) return; send(t, image); setText(""); setImage(undefined); setOpen(false); }
 
   return <section className={`screen chat-screen tone-${teacher}`}>
@@ -326,7 +325,7 @@ function Chat({ teacher, mood, setMood, bubble, setBubble, messages, typing, sol
     </div>
     <div className="composer-wrap">
       {!open && !image ? <div className="composer-pills">
-        <Button variant="bare" size="bare" type="button" disabled={typing || preparing} className="round-btn" aria-label="Прикрепить фото" onClick={() => file.current?.click()}><Paperclip size={19}/></Button>
+        <Button variant="bare" size="bare" type="button" disabled={typing || preparing} className="round-btn" aria-label="Прикрепить фото" onClick={() => setOpen(true)}><Paperclip size={19}/></Button>
         <Button variant="bare" size="bare" type="button" className="pill-input" onClick={() => setOpen(true)}>{text || "Спроси учителя…"}</Button>
         <Button variant="bare" size="bare" type="button" key={shake} className={`round-btn exam ${ready ? "ready" : ""} ${shake ? "shake" : ""}`} aria-label="Начать экзамен"
           onClick={() => { if (ready) setConfirm(true); else { setShake((s) => s + 1); early(); } }}><Flag size={18}/></Button>
@@ -337,7 +336,7 @@ function Chat({ teacher, mood, setMood, bubble, setBubble, messages, typing, sol
       {image && <div className="attach-preview pop"><img src={image} alt="Превью" /><Button variant="bare" size="bare" onClick={() => setImage(undefined)} aria-label="Убрать фото"><X size={14}/></Button></div>}
       <input ref={file} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ""; if (!f) return; setPreparing(true); setPhotoError(""); try { setImage(await prepareTutorPhoto(f)); } catch (err) { setPhotoError(err instanceof Error ? err.message : "Не удалось прочитать фото."); } finally { setPreparing(false); } }} />
       <PromptInput className="tutor-composer" onSubmit={() => submit()}>
-        <PromptInputTextarea ref={input} autoFocus value={text} maxLength={4000} onChange={(e) => setText(e.target.value)} placeholder="Сообщение" aria-label="Сообщение" />
+        <PromptInputTextarea ref={input} value={text} maxLength={4000} onChange={(e) => setText(e.target.value)} placeholder="Сообщение" aria-label="Сообщение" />
         <PromptInputFooter>
         <Button variant="bare" size="bare" type="button" disabled={typing || preparing} className="round-btn" aria-label="Прикрепить фото" title="Прикрепить фото" onClick={() => file.current?.click()}><Paperclip size={19}/></Button>
         <PromptInputSubmit variant="bare" className="tutor-send" status={typing ? "streaming" : "ready"} onStop={stop} disabled={!typing && (preparing || (!text.trim() && !image))} aria-label={typing ? "Остановить" : "Отправить"}>{typing ? <X size={18}/> : <ArrowUp size={18}/>}</PromptInputSubmit>
