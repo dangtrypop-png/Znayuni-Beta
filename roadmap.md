@@ -10,6 +10,6 @@
 - [x] Test the ordered flow and verify existing styling and theme selection.
 
 # Tutor with photos
-- [ ] Replace direct Gemini calls with the requested Lovable AI model.
-- [ ] Send photos with questions, preserve preview/removal and save chat history locally.
-- [ ] Verify an actual photo answer and history restoration.
+- [x] Replace direct Gemini calls with the requested Lovable AI model.
+- [x] Send photos with questions, preserve preview/removal and save chat history locally.
+- [x] Verify an actual photo answer and history restoration.
