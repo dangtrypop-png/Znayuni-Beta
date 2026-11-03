@@ -401,3 +401,10 @@ body { background: var(--paper-edge); }
 .messages .row{animation:msg-in .45s cubic-bezier(.25,1.5,.5,1) both;transform-origin:left bottom}.messages .row.user{transform-origin:right bottom}
 @keyframes msg-in{from{opacity:0;transform:translateY(18px) scale(.85) rotate(-3deg)}}
 @media (prefers-reduced-motion:reduce){.note-tab,.note-sheet,.messages .row,.note-layer{animation:none!important}}
+.message{box-shadow:2px 3px 0 color-mix(in oklab,var(--foreground) 14%,transparent),0 10px 20px -12px color-mix(in oklab,var(--foreground) 35%,transparent);transition:transform .4s cubic-bezier(.34,1.7,.5,1)}
+.message:hover{transform:translateY(-2px) rotate(-.6deg)}
+.chip,.round-btn,.tutor-send{transition:transform .35s cubic-bezier(.34,1.8,.5,1),box-shadow .25s}
+.chip:hover,.round-btn:hover{transform:translateY(-3px) rotate(-2deg) scale(1.05)}
+.chip:active,.round-btn:active,.tutor-send:active{transform:scale(.9) rotate(3deg)}
+.tutor-composer{transition:transform .45s cubic-bezier(.34,1.6,.5,1);box-shadow:3px 4px 0 color-mix(in oklab,var(--foreground) 16%,transparent),0 14px 28px -14px color-mix(in oklab,var(--foreground) 40%,transparent)}
+@media (prefers-reduced-motion:reduce){.message,.chip,.round-btn,.tutor-composer{transition:none}}
