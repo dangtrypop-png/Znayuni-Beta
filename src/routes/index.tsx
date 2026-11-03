@@ -277,7 +277,7 @@ function Home({ teacher, mood, bubble, name, average, count, level, streak, menu
         <Button variant="bare" size="bare" className="chip" onClick={() => go("history")}><Star size={16}/><strong>{average}</strong><span>оценка</span></Button>
       </div>
       <Button variant="primary" size="lg" className="w-full press" onClick={startTopic}>Новая тема <span className="cta-arrow"><ChevronRight size={20}/></span></Button>
-      <div className="page-colophon"><span>ЮНИ И РЭЙ</span><span>01 / УЧИМСЯ</span></div>
+      <div className="page-colophon"><span>{"\n"}</span><span>01 / УЧИМСЯ</span></div>
     </footer>
   </section>;
 }
