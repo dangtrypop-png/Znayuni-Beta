@@ -1,3 +1,4 @@
+import { NotesStack } from "@/components/notes-stack";
 import { createFileRoute } from "@tanstack/react-router";
 import { ArrowLeft, ArrowUp, Check, ChevronRight, Flag, Flame, History, LogOut, MoreHorizontal, Paperclip, RotateCcw, Settings, Sparkles, Star, X, BookOpen, UserRound } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -311,6 +312,7 @@ function Chat({ teacher, mood, setMood, bubble, setBubble, messages, typing, sol
     <div className="teacher-card">
       <img src={characterImages[teacher][mood]} alt="Учитель" />
       <div key={bubble} className="card-bubble pop">{bubble}</div>
+      <NotesStack />
     </div>
     <div className="messages" ref={feed}>
       {!messages.length && <div className="empty-chips">{examples.map((e, i) => <Button variant="bare" size="bare" key={e} className="chip entrance" style={{ animationDelay: `${i * 60}ms` }} onClick={() => submit(e)}>{e}</Button>)}</div>}

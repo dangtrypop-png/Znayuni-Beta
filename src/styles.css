@@ -366,3 +366,30 @@ body { background: var(--paper-edge); }
 .composer-close{position:absolute;right:-6px;top:-14px;z-index:2;width:28px;height:28px;border:1.5px solid var(--foreground);border-radius:50%;background:var(--cream);rotate:8deg}
 @keyframes composer-up{from{opacity:0;transform:translateY(30px) scaleY(.6);transform-origin:bottom}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){.composer-open{animation:none}}
+
+/* Заметки */
+.teacher-card{position:relative;z-index:3;background:var(--background);box-shadow:0 10px 14px -10px color-mix(in oklab,var(--foreground) 35%,transparent);}
+.teacher-card::after{content:"";position:absolute;left:0;right:0;bottom:-6px;height:6px;background:linear-gradient(color-mix(in oklab,var(--foreground) 12%,transparent),transparent);pointer-events:none}
+.note-yellow{--note:oklch(0.93 0.12 95)}.note-mint{--note:oklch(0.92 0.08 160)}.note-pink{--note:oklch(0.9 0.08 10)}.note-sky{--note:oklch(0.91 0.07 230)}.note-lilac{--note:oklch(0.9 0.07 300)}
+.notes-side{position:absolute;right:10px;top:50%;translate:0 -50%;display:flex;flex-direction:row-reverse;align-items:center;max-width:46%;overflow:visible}
+.note-tab{width:46px;height:52px;margin-left:-18px;background:var(--note);color:oklch(0.25 0.02 60);border:1px solid color-mix(in oklab,var(--foreground) 25%,transparent);border-radius:2px 3px 10px 2px;box-shadow:2px 3px 6px color-mix(in oklab,var(--foreground) 22%,transparent);rotate:var(--r);font:11px/1.05 var(--font-display,inherit);padding:4px;overflow:hidden;text-align:left;align-items:flex-start;display:flex;animation:note-peek .5s cubic-bezier(.3,1.6,.5,1) both;animation-delay:calc(var(--i)*70ms);transition:translate .2s,rotate .2s}
+.note-tab:hover,.note-tab:focus-visible{translate:0 -6px;rotate:0deg;z-index:2}
+.note-tab.empty{align-items:center;justify-content:center;opacity:.85;border-style:dashed}
+@keyframes note-peek{from{opacity:0;transform:translateX(60px) rotate(20deg)}}
+.note-layer{position:fixed;inset:0;z-index:60;display:grid;place-items:center;background:color-mix(in oklab,var(--foreground) 18%,transparent);animation:fade-in .25s both;touch-action:none}
+@keyframes fade-in{from{opacity:0}}
+.note-sheet{position:relative;width:min(84vw,340px);aspect-ratio:1/1.05;background:linear-gradient(transparent 0 calc(100% - 1px),color-mix(in oklab,var(--foreground) 10%,transparent) 0) 0 34px/100% 26px,var(--note);color:oklch(0.25 0.02 60);border-radius:2px 2px 18px 2px;box-shadow:0 2px 0 color-mix(in oklab,var(--foreground) 10%,transparent),6px 14px 26px -8px color-mix(in oklab,var(--foreground) 45%,transparent);padding:30px 18px 14px;display:flex;flex-direction:column;rotate:-2deg;transition:transform .35s cubic-bezier(.3,1.4,.5,1);touch-action:none}
+.note-sheet::after{content:"";position:absolute;right:0;bottom:0;width:28px;height:28px;background:linear-gradient(135deg,color-mix(in oklab,var(--note) 70%,black) 50%,transparent 50%);border-radius:0 0 18px 0;opacity:.35}
+.note-tape{position:absolute;top:-12px;left:50%;width:84px;height:24px;translate:-50% 0;rotate:3deg;background:color-mix(in oklab,var(--background) 70%,transparent);border:1px solid color-mix(in oklab,var(--foreground) 12%,transparent)}
+.note-sheet textarea{flex:1;background:transparent;border:0;outline:0;resize:none;font:20px/26px var(--font-display,inherit);color:inherit}
+.note-foot{display:flex;justify-content:space-between;align-items:center;font-size:12px;opacity:.75}
+.note-in{animation:note-fly .55s cubic-bezier(.25,1.5,.5,1) both}.note-back{animation:note-fly .6s cubic-bezier(.25,1.5,.5,1) both}
+.note-out{animation:note-away .38s ease-in both}.note-up{animation:note-up .4s ease-in both}
+@keyframes note-fly{from{transform:translate(45vw,-35vh) rotate(25deg) scale(.2);opacity:.3}}
+@keyframes note-away{to{transform:translate(45vw,-35vh) rotate(25deg) scale(.2);opacity:0}}
+@keyframes note-up{to{transform:translateY(-120vh) rotate(-14deg)}}
+.note-ask{position:absolute;padding:18px;text-align:center;display:grid;gap:12px}.note-ask div{display:flex;gap:10px;justify-content:center}.chip.danger{background:var(--destructive);color:var(--destructive-foreground)}
+.note-pick{position:fixed;left:50%;bottom:96px;translate:-50% 0;z-index:40;animation:note-peek .35s both}
+.messages .row{animation:msg-in .45s cubic-bezier(.25,1.5,.5,1) both;transform-origin:left bottom}.messages .row.user{transform-origin:right bottom}
+@keyframes msg-in{from{opacity:0;transform:translateY(18px) scale(.85) rotate(-3deg)}}
+@media (prefers-reduced-motion:reduce){.note-tab,.note-sheet,.messages .row,.note-layer{animation:none!important}}
