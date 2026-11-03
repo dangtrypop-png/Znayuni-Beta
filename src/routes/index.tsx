@@ -1,3 +1,4 @@
+import { NotesStack } from "@/components/notes-stack";
 import { createFileRoute } from "@tanstack/react-router";
 import { ArrowLeft, ArrowUp, Check, ChevronRight, Flag, Flame, History, LogOut, MoreHorizontal, Paperclip, RotateCcw, Settings, Sparkles, Star, X, BookOpen, UserRound } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
