@@ -371,7 +371,15 @@ body { background: var(--paper-edge); }
 .teacher-card{position:relative;z-index:3;background:var(--background);box-shadow:0 10px 14px -10px color-mix(in oklab,var(--foreground) 35%,transparent);}
 .teacher-card::after{content:"";position:absolute;left:0;right:0;bottom:-6px;height:6px;background:linear-gradient(color-mix(in oklab,var(--foreground) 12%,transparent),transparent);pointer-events:none}
 .note-yellow{--note:oklch(0.93 0.12 95)}.note-mint{--note:oklch(0.92 0.08 160)}.note-pink{--note:oklch(0.9 0.08 10)}.note-sky{--note:oklch(0.91 0.07 230)}.note-lilac{--note:oklch(0.9 0.07 300)}
-.notes-side{position:absolute;right:10px;top:50%;translate:0 -50%;display:flex;flex-direction:row-reverse;align-items:center;max-width:46%;overflow:visible}
+.notes-side{position:absolute;right:10px;top:50%;translate:0 -50%;display:flex;flex-direction:row-reverse;align-items:center;max-width:46%;overflow-x:auto;overflow-y:visible;padding:14px 6px;scroll-snap-type:x proximity;scrollbar-width:none;perspective:600px}
+.notes-side::-webkit-scrollbar{display:none}
+.note-tab{flex-shrink:0;scroll-snap-align:center;box-shadow:2px 3px 0 color-mix(in oklab,var(--foreground) 18%,transparent),6px 10px 18px -8px color-mix(in oklab,var(--foreground) 35%,transparent);transition:transform .45s cubic-bezier(.34,1.8,.5,1),box-shadow .3s;animation:note-sway 4s ease-in-out infinite alternate}
+.note-tab:nth-child(2n){animation-delay:-1.6s}
+.note-tab:hover,.note-tab:focus-visible{transform:translateY(-6px) rotateX(10deg) rotateZ(-3deg) scale(1.06)}
+.note-tab:active{transform:scale(.92) rotateZ(4deg)}
+@keyframes note-sway{from{rotate:-1.5deg}to{rotate:1.5deg}}
+.paper-card,.speech{transition:transform .4s cubic-bezier(.34,1.7,.5,1)}
+@media (prefers-reduced-motion:reduce){.note-tab{animation:none;transition:none}}
 .note-tab{width:46px;height:52px;margin-left:-18px;background:var(--note);color:oklch(0.25 0.02 60);border:1px solid color-mix(in oklab,var(--foreground) 25%,transparent);border-radius:2px 3px 10px 2px;box-shadow:2px 3px 6px color-mix(in oklab,var(--foreground) 22%,transparent);rotate:var(--r);font:11px/1.05 var(--font-display,inherit);padding:4px;overflow:hidden;text-align:left;align-items:flex-start;display:flex;animation:note-peek .5s cubic-bezier(.3,1.6,.5,1) both;animation-delay:calc(var(--i)*70ms);transition:translate .2s,rotate .2s}
 .note-tab:hover,.note-tab:focus-visible{translate:0 -6px;rotate:0deg;z-index:2}
 .note-tab.empty{align-items:center;justify-content:center;opacity:.85;border-style:dashed}
