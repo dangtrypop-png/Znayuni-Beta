@@ -2,6 +2,7 @@ import { NotesStack } from "@/components/notes-stack";
 import { createFileRoute } from "@tanstack/react-router";
 import { ArrowLeft, ArrowUp, Check, ChevronRight, Flag, Flame, History, LogOut, MoreHorizontal, Paperclip, RotateCcw, Settings, Sparkles, Star, X, BookOpen, UserRound } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { useBookNavigation, type BookDirection } from "@/hooks/use-book-navigation";
 import { DefaultChatTransport, readUIMessageStream } from "ai";
 import { MessageResponse } from "@/components/ai-elements/message";
 import { PromptInput, PromptInputTextarea, PromptInputFooter, PromptInputSubmit } from "@/components/ai-elements/prompt-input";
@@ -87,7 +88,9 @@ export function detectSubject(t: string) {
 
 function App() {
   const [profile, setProfile] = useState<DemoProfile | null>(null);
-  const [screen, setScreen] = useState<Screen>("home");
+  const { screen, turn, go: turnPage, reset: resetPages } = useBookNavigation<Screen>("home");
+  const [chatDraft, setChatDraft] = useState("");
+  const [chatPhoto, setChatPhoto] = useState<string>();
   const [teacher, setTeacher] = useState<Teacher>("yuni");
   const [mood, setMood] = useState<Mood>("wait");
   const [bubble, setBubble] = useState("");
@@ -148,12 +151,12 @@ function App() {
   const average = avg === null ? "—" : fmt(avg);
 
   const say = (text: string, m: Mood, back = 1600) => { setBubble(text); setMood(m); if (back) window.setTimeout(() => setMood("wait"), back); };
-  function go(next: Screen) { setMenuOpen(false); setScreen(next); }
+  function go(next: Screen, direction: BookDirection = "forward") { setMenuOpen(false); turnPage(next, direction); }
   function logout() {
     activeRequest.current?.abort();
     setMenuOpen(false);
     setProfile(null); setMessages([]); setExams([]); setProgress(emptyProgress);
-    setReward(null); setOpenExam(null); setSolved(0); setTopic("Новая тема"); setScreen("home");
+    setReward(null); setOpenExam(null); setSolved(0); setTopic("Новая тема"); setChatDraft(""); setChatPhoto(undefined); resetPages();
   }
 
   async function send(text: string, image?: string) {
@@ -229,26 +232,33 @@ function App() {
       <div className="phone-frame">
         {!profile ? <Onboarding teacher={teacher} setTeacher={setTeacher} detail={detail} setDetail={setDetail} dark={dark} setDark={setDark}
           onComplete={(value) => { setProfile(value); setTeacher(value.teacher); setDetail(value.detail); setDark(value.dark); go("home"); }} /> : <>
-        {screen === "home" && <Home teacher={teacher} mood={mood} bubble={bubble} name={copy.name} average={average} count={exams.length} level={level} streak={progress.streak} menuOpen={menuOpen} setMenuOpen={setMenuOpen}
+        <div className={`book-pages ${turn ? `turning turn-${turn.direction}` : ""}`}>
+        {(turn ? [turn.from, screen] : [screen]).map((page) => {
+          const outgoing = page !== screen;
+          return <div key={page} data-page={page} className={`book-page ${outgoing ? "page-outgoing" : "page-current"}`} inert={outgoing || Boolean(turn)} aria-hidden={outgoing || undefined}>
+        {page === "home" && <Home teacher={teacher} mood={mood} bubble={bubble} name={copy.name} average={average} count={exams.length} level={level} streak={progress.streak} menuOpen={menuOpen} setMenuOpen={setMenuOpen}
           onTap={() => say(pick(copy.taps), "happy", 1200)}
           startTopic={() => { setBubble(pick(copy.greetings)); setMood("listen"); go("chat"); }} go={go} />}
-        {screen === "chat" && <Chat teacher={teacher} mood={mood} setMood={setMood} bubble={bubble} setBubble={setBubble} messages={messages} typing={typing} solved={solved} send={send} go={go} error={chatError} stop={() => activeRequest.current?.abort()}
+        {page === "chat" && <Chat text={chatDraft} setText={setChatDraft} image={chatPhoto} setImage={setChatPhoto} teacher={teacher} mood={mood} setMood={setMood} bubble={bubble} setBubble={setBubble} messages={messages} typing={typing} solved={solved} send={send} go={go} error={chatError} stop={() => activeRequest.current?.abort()}
           early={() => { say("Рано!", "sad"); setMessages((o) => [...o, { from: "teacher", text: "Рано, сначала разберём тему." }]); }}
           startQuiz={() => { setQuestionIndex(0); setSelected(null); setChecked(false); setPicks([]); setMood("wait"); go("quiz"); }} />}
-        {screen === "quiz" && <Quiz teacher={teacher} mood={mood} index={questionIndex} selected={selected} checked={checked} setSelected={setSelected} checkAnswer={checkAnswer} nextQuestion={nextQuestion} go={go} />}
-        {screen === "result" && reward && <Result teacher={teacher} reward={reward} next={() => go(reward.grew ? "streak" : "home")} />}
-        {screen === "streak" && reward && <StreakScreen teacher={teacher} reward={reward} next={() => go("home")} />}
-        {screen === "history" && <HistoryScreen items={exams} average={average} go={go} open={(e) => { setOpenExam(e); go("exam"); }} />}
-        {screen === "exam" && openExam && <ExamDetail exam={openExam} go={go} />}
-        {screen === "profile" && <ProfileScreen profile={profile} progress={progress} items={exams} average={average} studied={exams.length} go={go} open={(e) => { setOpenExam(e); go("exam"); }} />}
-        {screen === "settings" && <SettingsScreen name={profile.name} setName={(n) => setProfile((p) => p && { ...p, name: n })} teacher={teacher} setTeacher={setTeacher} sound={sound} setSound={setSound} detail={detail} setDetail={setDetail} dark={dark} setDark={setDark} logout={logout} reset={() => { setExams([]); setProgress(emptyProgress); setReward(null); }} go={go} />}
+        {page === "quiz" && <Quiz teacher={teacher} mood={mood} index={questionIndex} selected={selected} checked={checked} setSelected={setSelected} checkAnswer={checkAnswer} nextQuestion={nextQuestion} go={go} />}
+        {page === "result" && reward && <Result teacher={teacher} reward={reward} next={() => go(reward.grew ? "streak" : "home")} />}
+        {page === "streak" && reward && <StreakScreen teacher={teacher} reward={reward} next={() => go("home")} />}
+        {page === "history" && <HistoryScreen items={exams} average={average} go={go} open={(e) => { setOpenExam(e); go("exam"); }} />}
+        {page === "exam" && openExam && <ExamDetail exam={openExam} go={go} />}
+        {page === "profile" && <ProfileScreen profile={profile} progress={progress} items={exams} average={average} studied={exams.length} go={go} open={(e) => { setOpenExam(e); go("exam"); }} />}
+        {page === "settings" && <SettingsScreen name={profile.name} setName={(n) => setProfile((p) => p && { ...p, name: n })} teacher={teacher} setTeacher={setTeacher} sound={sound} setSound={setSound} detail={detail} setDetail={setDetail} dark={dark} setDark={setDark} logout={logout} reset={() => { setExams([]); setProgress(emptyProgress); setReward(null); }} go={go} />}
+          </div>;
+        })}
+        </div>
         </>}
       </div>
     </div>
   );
 }
 
-function Home({ teacher, mood, bubble, name, average, count, level, streak, menuOpen, setMenuOpen, onTap, startTopic, go }: { teacher: Teacher; mood: Mood; bubble: string; name: string; average: string; count: number; level: number; streak: number; menuOpen: boolean; setMenuOpen: (v: boolean) => void; onTap: () => void; startTopic: () => void; go: (s: Screen) => void }) {
+function Home({ teacher, mood, bubble, name, average, count, level, streak, menuOpen, setMenuOpen, onTap, startTopic, go }: { teacher: Teacher; mood: Mood; bubble: string; name: string; average: string; count: number; level: number; streak: number; menuOpen: boolean; setMenuOpen: (v: boolean) => void; onTap: () => void; startTopic: () => void; go: (s: Screen, direction?: BookDirection) => void }) {
   const [jump, setJump] = useState(0);
   return <section className="screen home-screen">
     <header className="topbar entrance">
@@ -267,7 +277,7 @@ function Home({ teacher, mood, bubble, name, average, count, level, streak, menu
     <main className="home-main">
       <div key={bubble} className="speech pop"><p>{bubble}</p><i /></div>
       <Button variant="bare" size="bare" className="character-stage" aria-label={`Потрогать ${name}`} onClick={() => { setJump((j) => j + 1); onTap(); }}>
-        <div className="character-sketch" aria-hidden="true"><span>✧</span><span>✳</span><i/><b/></div>
+        <div className="character-sketch" aria-hidden="true"><i/><b/></div>
         <img key={jump} className={`character ${jump ? "jump" : "breathing"}`} src={characterImages[teacher][mood]} alt={`${name}, ваш учитель`} draggable={false} />
       </Button>
     </main>
@@ -286,9 +296,7 @@ function BackHeader({ title, onBack, action }: { title: string; onBack: () => vo
   return <header className="page-header"><Button variant="soft" size="icon" onClick={onBack} aria-label="Назад"><ArrowLeft/></Button><h1>{title}</h1><div className="header-action">{action}</div></header>;
 }
 
-function Chat({ teacher, mood, setMood, bubble, setBubble, messages, typing, solved, send, go, early, startQuiz, error, stop }: { teacher: Teacher; mood: Mood; setMood: (m: Mood) => void; bubble: string; setBubble: (s: string) => void; messages: Message[]; typing: boolean; solved: number; send: (t: string, img?: string) => void; go: (s: Screen) => void; early: () => void; startQuiz: () => void; error: string; stop: () => void }) {
-  const [text, setText] = useState("");
-  const [image, setImage] = useState<string>();
+function Chat({ text, setText, image, setImage, teacher, mood, setMood, bubble, setBubble, messages, typing, solved, send, go, early, startQuiz, error, stop }: { teacher: Teacher; mood: Mood; setMood: (m: Mood) => void; bubble: string; setBubble: (s: string) => void; messages: Message[]; typing: boolean; solved: number; send: (t: string, img?: string) => void; go: (s: Screen, direction?: BookDirection) => void; early: () => void; startQuiz: () => void; error: string; stop: () => void; text: string; setText: (text: string) => void; image?: string; setImage: (image: string | undefined) => void }) {
   const [shake, setShake] = useState(0);
   const [confirm, setConfirm] = useState(false);
   const feed = useRef<HTMLDivElement>(null);
@@ -308,7 +316,7 @@ function Chat({ teacher, mood, setMood, bubble, setBubble, messages, typing, sol
   function submit(t = text) { if (typing || preparing || (!t.trim() && !image)) return; send(t, image); setText(""); setImage(undefined); setOpen(false); }
 
   return <section className={`screen chat-screen tone-${teacher}`}>
-    <BackHeader title={teacherCopy[teacher].name} onBack={() => go("home")} />
+    <BackHeader title={teacherCopy[teacher].name} onBack={() => go("home", "back")} />
     <div className="teacher-card">
       <img src={characterImages[teacher][mood]} alt="Учитель" />
       <div key={bubble} className="card-bubble pop">{bubble}</div>
@@ -361,11 +369,11 @@ function Sheet({ title, text, ok, danger, onOk, onCancel }: { title: string; tex
   </div></div>;
 }
 
-function Quiz({ teacher, mood, index, selected, checked, setSelected, checkAnswer, nextQuestion, go }: { teacher: Teacher; mood: Mood; index: number; selected: number | null; checked: boolean; setSelected: (v: number) => void; checkAnswer: () => void; nextQuestion: () => void; go: (s: Screen) => void }) {
+function Quiz({ teacher, mood, index, selected, checked, setSelected, checkAnswer, nextQuestion, go }: { teacher: Teacher; mood: Mood; index: number; selected: number | null; checked: boolean; setSelected: (v: number) => void; checkAnswer: () => void; nextQuestion: () => void; go: (s: Screen, direction?: BookDirection) => void }) {
   const question = questions[index];
   if (!question) return null;
   return <section className="screen quiz-screen">
-    <div className="quiz-top"><Button size="icon" variant="ghost" onClick={() => go("chat")} aria-label="Закрыть"><X/></Button><div className="progress"><i style={{ width: `${((index + 1) / questions.length) * 100}%` }}/></div><span>{index + 1}/{questions.length}</span></div>
+    <div className="quiz-top"><Button size="icon" variant="ghost" onClick={() => go("chat", "back")} aria-label="Закрыть"><X/></Button><div className="progress"><i style={{ width: `${((index + 1) / questions.length) * 100}%` }}/></div><span>{index + 1}/{questions.length}</span></div>
     <div className="quiz-character"><img src={characterImages[teacher][mood]} alt="Учитель" /></div>
     <main key={index} className="quiz-body screen"><span className="eyebrow">Экзамен</span><h1>{question.text}</h1><div className="answers">
       {question.answers.map((answer, ai) => {
@@ -406,10 +414,10 @@ function ExamRowView({ e, i, open }: { e: Exam; i: number; open: (e: Exam) => vo
   return <Button variant="bare" size="bare" className="history-row entrance" style={{ animationDelay: `${i * 50}ms` }} onClick={() => open(e)}><div className="history-icon"><Check/></div><div><strong>{e.topic}</strong><span>{dateOf(e.date)}</span></div><b>{e.score}</b></Button>;
 }
 
-function ProfileScreen({ profile, progress, items, average, studied, go, open }: { profile: DemoProfile; progress: Progress; items: Exam[]; average: string; studied: number; go: (s: Screen) => void; open: (e: Exam) => void }) {
+function ProfileScreen({ profile, progress, items, average, studied, go, open }: { profile: DemoProfile; progress: Progress; items: Exam[]; average: string; studied: number; go: (s: Screen, direction?: BookDirection) => void; open: (e: Exam) => void }) {
   const { lvl, pct, left } = levelProgress(progress.xp);
   const earned = BADGES.filter((b) => progress.badges.includes(b.id)).length;
-  return <section className="screen content-screen notebook-screen"><BackHeader title="Мой блокнот" onBack={() => go("home")} /><main className={`content-body notebook lvl-${lvl}`}>
+  return <section className="screen content-screen notebook-screen"><BackHeader title="Мой блокнот" onBack={() => go("home", "back")} /><main className={`content-body notebook lvl-${lvl}`}>
     <div className="demo-profile"><h2>{profile.name}</h2><p>{profile.email}</p></div>
     <div className="notebook-holes" aria-hidden="true"><i/><i/><i/><i/><i/><i/></div>
     <div className="profile-head notebook-cover">
@@ -428,12 +436,12 @@ function ProfileScreen({ profile, progress, items, average, studied, go, open }:
   </main></section>;
 }
 
-function HistoryScreen({ items, average, go, open }: { items: Exam[]; average: string; go: (s: Screen) => void; open: (e: Exam) => void }) {
-  return <section className="screen content-screen"><BackHeader title="История" onBack={() => go("home")} action={<div className="mini-score"><Star size={15} fill="currentColor"/>{average}</div>}/><main className="content-body"><div className="section-title"><h3>Экзамены</h3><span>{items.length}</span></div>{items.length ? items.map((e, i) => <ExamRowView key={e.id} e={e} i={i} open={open}/>) : <div className="empty-state"><Sparkles/><p>Заверши первую тему, и здесь появится твой прогресс.</p></div>}</main></section>;
+function HistoryScreen({ items, average, go, open }: { items: Exam[]; average: string; go: (s: Screen, direction?: BookDirection) => void; open: (e: Exam) => void }) {
+  return <section className="screen content-screen"><BackHeader title="История" onBack={() => go("home", "back")} action={<div className="mini-score"><Star size={15} fill="currentColor"/>{average}</div>}/><main className="content-body"><div className="section-title"><h3>Экзамены</h3><span>{items.length}</span></div>{items.length ? items.map((e, i) => <ExamRowView key={e.id} e={e} i={i} open={open}/>) : <div className="empty-state"><Sparkles/><p>Заверши первую тему, и здесь появится твой прогресс.</p></div>}</main></section>;
 }
 
-function ExamDetail({ exam, go }: { exam: Exam; go: (s: Screen) => void }) {
-  return <section className="screen content-screen"><BackHeader title={exam.topic} onBack={() => go("history")} action={<div className="mini-score"><Star size={15} fill="currentColor"/>{exam.score}</div>}/><main className="content-body">
+function ExamDetail({ exam, go }: { exam: Exam; go: (s: Screen, direction?: BookDirection) => void }) {
+  return <section className="screen content-screen"><BackHeader title={exam.topic} onBack={() => go("history", "back")} action={<div className="mini-score"><Star size={15} fill="currentColor"/>{exam.score}</div>}/><main className="content-body">
     <span className="eyebrow">{dateOf(exam.date)} · {exam.correct} из {exam.total}</span>
     {exam.answers.map((r, i) => <div key={i} className="exam-question entrance" style={{ animationDelay: `${i * 60}ms` }}>
       <h3>{r.question}</h3><div className="answers">{r.options.map((o, ai) => { const ok = o === r.correct; const bad = o === r.user && !ok; return <div key={o} className={`answer ${ok ? "correct" : ""} ${bad ? "wrong" : ""}`}><span>{String.fromCharCode(65 + ai)}</span>{o}{ok && <Check size={20}/>}{bad && <X size={20}/>}</div>; })}</div>
@@ -441,10 +449,10 @@ function ExamDetail({ exam, go }: { exam: Exam; go: (s: Screen) => void }) {
   </main></section>;
 }
 
-function SettingsScreen({ name, setName, teacher, setTeacher, sound, setSound, detail, setDetail, dark, setDark, reset, logout, go }: { name: string; setName: (v: string) => void; teacher: Teacher; setTeacher: (v: Teacher) => void; sound: boolean; setSound: (v: boolean) => void; detail: string; setDetail: (v: string) => void; dark: boolean; setDark: (v: boolean) => void; reset: () => void; logout: () => void; go: (s: Screen) => void }) {
+function SettingsScreen({ name, setName, teacher, setTeacher, sound, setSound, detail, setDetail, dark, setDark, reset, logout, go }: { name: string; setName: (v: string) => void; teacher: Teacher; setTeacher: (v: Teacher) => void; sound: boolean; setSound: (v: boolean) => void; detail: string; setDetail: (v: string) => void; dark: boolean; setDark: (v: boolean) => void; reset: () => void; logout: () => void; go: (s: Screen, direction?: BookDirection) => void }) {
   const [ask, setAsk] = useState<"reset" | "logout" | null>(null);
   const [draft, setDraft] = useState(name);
-  return <section className="screen content-screen"><BackHeader title="Настройки" onBack={() => go("home")} /><main className="content-body settings-body">
+  return <section className="screen content-screen"><BackHeader title="Настройки" onBack={() => go("home", "back")} /><main className="content-body settings-body">
     <label className="onboarding-field">Имя<input value={draft} onChange={(e) => setDraft(e.target.value)} onBlur={() => draft.trim() && draft.trim() !== name && setName(draft.trim())} /></label>
     <div className="setting-group"><label>Тема</label><div className="segmented">{[[false, "Светлая"], [true, "Тёмная"]].map(([v, l]) => <Button variant="bare" size="bare" key={String(v)} className={dark === v ? "active" : ""} onClick={() => setDark(v as boolean)}>{l as string}</Button>)}</div></div>
     <div className="setting-group"><label>Учитель</label><div className="teacher-picker">{(["yuni", "rei"] as Teacher[]).map((t) => <Button variant="bare" size="bare" key={t} className={teacher === t ? "active" : ""} onClick={() => setTeacher(t)}><img src={characterImages[t].happy} alt=""/><span>{teacherCopy[t].name}</span>{teacher === t && <Check className="tick"/>}</Button>)}</div></div>

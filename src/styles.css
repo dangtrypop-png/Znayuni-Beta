@@ -52,7 +52,7 @@ button, input { font: inherit; }
 button { cursor: pointer; }
 .app-shell { min-height: 100svh; width: 100%; background: var(--background); }
 .phone-frame { position: relative; width: min(100%, 430px); min-height: 100svh; margin: 0 auto; overflow: hidden; background: var(--background); }
-.screen { min-height: 100svh; width: 100%; animation: screen-in .55s cubic-bezier(.22,1,.36,1) both; }
+.screen { min-height: 100svh; width: 100%;  }
 .home-screen { display: flex; flex-direction: column; padding: max(1rem, env(safe-area-inset-top)) 1.25rem max(1.25rem, env(safe-area-inset-bottom)); }
 .topbar { display: flex; align-items: center; justify-content: space-between; position: relative; z-index: 20; }
 .avatar-button { font-size: 1.1rem; box-shadow: 0 6px 0 var(--coral-deep); }
@@ -393,3 +393,32 @@ body { background: var(--paper-edge); }
 .messages .row{animation:msg-in .45s cubic-bezier(.25,1.5,.5,1) both;transform-origin:left bottom}.messages .row.user{transform-origin:right bottom}
 @keyframes msg-in{from{opacity:0;transform:translateY(18px) scale(.85) rotate(-3deg)}}
 @media (prefers-reduced-motion:reduce){.note-tab,.note-sheet,.messages .row,.note-layer{animation:none!important}}
+
+/* Opaque book leaves. Perspective stays in keyframes, never on the parent. */
+:root {
+  --book-paper: linear-gradient(90deg, transparent 26px, var(--margin-rule) 26px 27px, transparent 27px), radial-gradient(var(--paper-grain) .6px, transparent .8px) 0 0 / 5px 5px, repeating-linear-gradient(0deg, transparent 0 31px, var(--rule) 31px 32px), var(--background);
+  --book-fold-shadow: 12px 0 28px var(--ink-soft);
+  --book-fold-shade: linear-gradient(90deg, var(--ink-soft), transparent 18%);
+}
+.book-pages { position: relative; isolation: isolate; }
+.book-page { position: relative; background: var(--book-paper); transform-origin: left center; }
+.book-page > .screen { animation: none; }
+.book-page.page-outgoing { position: absolute; inset: 0; pointer-events: none; }
+.book-pages.turning { pointer-events: none; }
+.turn-forward .page-outgoing { z-index: 2; animation: book-forward 600ms cubic-bezier(.22,.7,.2,1) both; }
+.turn-forward .page-current { z-index: 1; animation: book-under 600ms cubic-bezier(.22,.7,.2,1) both; }
+.turn-back .page-current { z-index: 2; animation: book-back 600ms cubic-bezier(.22,.7,.2,1) both; }
+.turn-back .page-outgoing { z-index: 1; }
+.turning .book-page::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: var(--book-fold-shade); animation: book-fold 600ms ease both; z-index: 100; }
+@keyframes book-forward {
+  0% { transform: perspective(1600px) rotateY(0deg); filter: brightness(1); box-shadow: none; }
+  75% { opacity: 1; }
+  100% { transform: perspective(1600px) rotateY(100deg); filter: brightness(.82); opacity: 0; box-shadow: var(--book-fold-shadow); }
+}
+@keyframes book-back {
+  0% { transform: perspective(1600px) rotateY(-100deg); filter: brightness(.82); box-shadow: var(--book-fold-shadow); }
+  100% { transform: perspective(1600px) rotateY(0deg); filter: brightness(1); box-shadow: none; }
+}
+@keyframes book-under { from { transform: scale(.98); filter: brightness(.92); } to { transform: scale(1); filter: brightness(1); } }
+@keyframes book-fold { 0%,100% { opacity: 0; } 50% { opacity: 1; } }
+@media(prefers-reduced-motion: reduce) { .book-page, .book-page::after { animation: none !important; } }
