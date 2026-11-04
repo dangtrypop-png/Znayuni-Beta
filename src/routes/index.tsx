@@ -296,7 +296,7 @@ function BackHeader({ title, onBack, action }: { title: string; onBack: () => vo
   return <header className="page-header"><Button variant="soft" size="icon" onClick={onBack} aria-label="Назад"><ArrowLeft/></Button><h1>{title}</h1><div className="header-action">{action}</div></header>;
 }
 
-function Chat({ text, setText, image, setImage, teacher, mood, setMood, bubble, setBubble, messages, typing, solved, send, go, early, startQuiz, error, stop }: { teacher: Teacher; mood: Mood; setMood: (m: Mood) => void; bubble: string; setBubble: (s: string) => void; messages: Message[]; typing: boolean; solved: number; send: (t: string, img?: string) => void; go: (s: Screen, direction?: BookDirection) => void; early: () => void; startQuiz: () => void; error: string; stop: () => void; text: string; setText: (text: string) => void; image?: string; setImage: (image: string | undefined) => void }) {
+function Chat({ text, setText, image, setImage, teacher, mood, setMood, bubble, setBubble, messages, typing, solved, send, go, early, startQuiz, error, stop }: { teacher: Teacher; mood: Mood; setMood: (m: Mood) => void; bubble: string; setBubble: (s: string) => void; messages: Message[]; typing: boolean; solved: number; send: (t: string, img?: string) => void; go: (s: Screen, direction?: BookDirection) => void; early: () => void; startQuiz: () => void; error: string; stop: () => void; text: string; setText: (text: string) => void; image: string | undefined; setImage: (image: string | undefined) => void }) {
   const [shake, setShake] = useState(0);
   const [confirm, setConfirm] = useState(false);
   const feed = useRef<HTMLDivElement>(null);
