@@ -13,3 +13,7 @@
 - [x] Replace direct Gemini calls with the requested Lovable AI model.
 - [x] Send photos with questions, preserve preview/removal and save chat history locally.
 - [x] Verify an actual photo answer and history restoration.
+
+# Book page transitions
+- [ ] Add forward/back paper turns, preserve chat drafts/photos, and handle repeated taps and reduced motion.
+- [ ] Remove the two decorative stars beside the home mascot and verify navigation.
