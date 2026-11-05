@@ -7,6 +7,7 @@ import { DefaultChatTransport, readUIMessageStream } from "ai";
 import { MessageResponse } from "@/components/ai-elements/message";
 import { PromptInput, PromptInputTextarea, PromptInputFooter, PromptInputSubmit } from "@/components/ai-elements/prompt-input";
 import { prepareTutorPhoto, restoreMessages, toTutorMessages, type TutorMessage } from "@/lib/tutor-chat";
+import { quizSchema, teacherReplies, MIN_TEACHER_REPLIES, type QuizQuestion } from "@/lib/quiz";
 import { TutorSuggestions } from "@/components/tutor-suggestions";
 const STORE_KEY = "znayuni-state-v1";
 
