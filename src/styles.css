@@ -422,3 +422,16 @@ body { background: var(--paper-edge); }
 @keyframes book-under { from { transform: scale(.98); filter: brightness(.92); } to { transform: scale(1); filter: brightness(1); } }
 @keyframes book-fold { 0%,100% { opacity: 0; } 50% { opacity: 1; } }
 @media(prefers-reduced-motion: reduce) { .book-page, .book-page::after { animation: none !important; } }
+
+/* AI quiz: paper card while the teacher writes questions */
+.quiz-loading { position: absolute; inset: 0; z-index: 60; display: grid; place-items: center; background: color-mix(in oklab, var(--background) 70%, transparent); backdrop-filter: blur(2px); animation: msg-in 220ms ease-out; }
+.quiz-loading-card { display: grid; justify-items: center; gap: 6px; padding: 22px 26px; max-width: 260px; text-align: center; background: var(--card); border: 2px solid var(--foreground); border-radius: 14px 18px 12px 20px; box-shadow: 4px 5px 0 var(--foreground); rotate: -1.5deg; }
+.quiz-loading-card img { width: 96px; height: 96px; object-fit: contain; animation: quiz-think 1.4s ease-in-out infinite; }
+.quiz-loading-card strong { font-size: 1.05rem; }
+.quiz-loading-card span { font-size: .85rem; opacity: .7; }
+.quiz-loading-dots { display: flex; gap: 6px; margin-top: 4px; }
+.quiz-loading-dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--foreground); animation: quiz-dot 1s ease-in-out infinite; }
+.quiz-loading-dots i:nth-child(2) { animation-delay: .15s; } .quiz-loading-dots i:nth-child(3) { animation-delay: .3s; }
+@keyframes quiz-think { 50% { transform: rotate(-6deg) translateY(-4px); } }
+@keyframes quiz-dot { 50% { transform: translateY(-5px); opacity: .4; } }
+@media (prefers-reduced-motion: reduce) { .quiz-loading-card img, .quiz-loading-dots i { animation: none; } }
