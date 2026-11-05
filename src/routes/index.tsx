@@ -61,11 +61,6 @@ type Message = TutorMessage;
 type ExamAnswer = { question: string; options: string[]; user: string | null; correct: string };
 type Exam = { id: number; topic: string; score: number; correct: number; total: number; date: string; mascot: Teacher; answers: ExamAnswer[] };
 
-const questions = [
-  { text: "Чему равно ½ + ½?", answers: ["¼", "1", "2"], correct: 1, hint: "Две половины составляют целое." },
-  { text: "Сколько будет ¾ от 20?", answers: ["12", "15", "16"], correct: 1, hint: "Раздели 20 на 4 и умножь на 3." },
-  { text: "Какая дробь равна 0,5?", answers: ["½", "⅓", "⅕"], correct: 0, hint: "Половина — это пять десятых." },
-];
 
 const teacherCopy = {
   yuni: { name: "Юни", greetings: ["Рад тебя видеть!", "Привет! Что изучаем?", "Готов к новой теме?"], taps: ["Хи-хи, щекотно!", "Я тут!", "Давай учиться!", "Ты молодец!"] },
@@ -110,6 +105,8 @@ function App() {
   const [progress, setProgress] = useState<Progress>(emptyProgress);
   const [exams, setExams] = useState<Exam[]>([]);
   const [openExam, setOpenExam] = useState<Exam | null>(null);
+  const [questions, setQuestions] = useState<QuizQuestion[]>([]);
+  const [quizLoading, setQuizLoading] = useState(false);
 
   const sending = useRef(false);
   const activeRequest = useRef<AbortController | null>(null);
@@ -187,6 +184,22 @@ function App() {
     } finally { sending.current = false; setTyping(false); activeRequest.current = null; }
   }
 
+  async function startQuiz() {
+    if (quizLoading) return;
+    setQuizLoading(true); setChatError(""); say(teacher === "rei" ? "Сочиняю задачки…" : "Составляю вопросы…", "listen", 0);
+    try {
+      const res = await fetch("/api/quiz", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ teacher, messages: messages.filter((m) => !m.error).slice(-30).map((m) => ({ from: m.from, text: m.text.slice(0, 4000) })) }) });
+      if (!res.ok) throw new Error((await res.text()) || "Не удалось составить тест.");
+      const data = quizSchema.parse(await res.json());
+      setQuestions(data.questions);
+      if (data.topic && (topic === "Новая тема" || topic === "Задание с фото")) setTopic(data.topic);
+      setQuestionIndex(0); setSelected(null); setChecked(false); setPicks([]); setMood("wait"); go("quiz");
+    } catch (error) {
+      setChatError(error instanceof Error ? error.message : "Не удалось составить тест."); say("Ой…", "sad");
+    } finally { setQuizLoading(false); }
+  }
+
   function checkAnswer() {
     if (selected === null) return;
     setChecked(true);
@@ -230,6 +243,7 @@ function App() {
   return (
     <div className="app-shell">
       <div className="phone-frame">
+        {quizLoading && <div className="quiz-loading" role="status"><div className="quiz-loading-card"><img src={characterImages[teacher].listen} alt="" /><strong>{copy.name} составляет вопросы…</strong><span>по теме нашего разговора</span><div className="quiz-loading-dots"><i/><i/><i/></div></div></div>}
         {!profile ? <Onboarding teacher={teacher} setTeacher={setTeacher} detail={detail} setDetail={setDetail} dark={dark} setDark={setDark}
           onComplete={(value) => { setProfile(value); setTeacher(value.teacher); setDetail(value.detail); setDark(value.dark); go("home"); }} /> : <>
         <div className={`book-pages ${turn ? `turning turn-${turn.direction}` : ""}`}>
@@ -239,10 +253,10 @@ function App() {
         {page === "home" && <Home teacher={teacher} mood={mood} bubble={bubble} name={copy.name} average={average} count={exams.length} level={level} streak={progress.streak} menuOpen={menuOpen} setMenuOpen={setMenuOpen}
           onTap={() => say(pick(copy.taps), "happy", 1200)}
           startTopic={() => { setBubble(pick(copy.greetings)); setMood("listen"); go("chat"); }} go={go} />}
-        {page === "chat" && <Chat text={chatDraft} setText={setChatDraft} image={chatPhoto} setImage={setChatPhoto} teacher={teacher} mood={mood} setMood={setMood} bubble={bubble} setBubble={setBubble} messages={messages} typing={typing} solved={solved} send={send} go={go} error={chatError} stop={() => activeRequest.current?.abort()}
-          early={() => { say("Рано!", "sad"); setMessages((o) => [...o, { from: "teacher", text: "Рано, сначала разберём тему." }]); }}
-          startQuiz={() => { setQuestionIndex(0); setSelected(null); setChecked(false); setPicks([]); setMood("wait"); go("quiz"); }} />}
-        {page === "quiz" && <Quiz teacher={teacher} mood={mood} index={questionIndex} selected={selected} checked={checked} setSelected={setSelected} checkAnswer={checkAnswer} nextQuestion={nextQuestion} go={go} />}
+        {page === "chat" && <Chat text={chatDraft} setText={setChatDraft} image={chatPhoto} setImage={setChatPhoto} teacher={teacher} mood={mood} setMood={setMood} bubble={bubble} setBubble={setBubble} messages={messages} typing={typing} solved={teacherReplies(messages) >= MIN_TEACHER_REPLIES ? 1 : 0} send={send} go={go} error={chatError} stop={() => activeRequest.current?.abort()}
+          early={() => { say("Рано!", "sad"); setMessages((o) => [...o, { from: "teacher", text: "Мы ещё толком ничего не разобрали — давай сначала разберём тему, а потом тест!" }]); }}
+          startQuiz={startQuiz} />}
+        {page === "quiz" && <Quiz questions={questions} teacher={teacher} mood={mood} index={questionIndex} selected={selected} checked={checked} setSelected={setSelected} checkAnswer={checkAnswer} nextQuestion={nextQuestion} go={go} />}
         {page === "result" && reward && <Result teacher={teacher} reward={reward} next={() => go(reward.grew ? "streak" : "home")} />}
         {page === "streak" && reward && <StreakScreen teacher={teacher} reward={reward} next={() => go("home")} />}
         {page === "history" && <HistoryScreen items={exams} average={average} go={go} open={(e) => { setOpenExam(e); go("exam"); }} />}
@@ -357,7 +371,7 @@ function Chat({ text, setText, image, setImage, teacher, mood, setMood, bubble, 
       </div>}
       {(error || photoError) && !open && <p className="onboarding-error chat-error" role="alert">{photoError || error}</p>}
     </div>
-    {confirm && <Sheet title="Начать экзамен?" text="Три вопроса по теме. Подсказок не будет." ok="Начать" onOk={() => { setConfirm(false); startQuiz(); }} onCancel={() => setConfirm(false)} />}
+    {confirm && <Sheet title="Начать экзамен?" text="Учитель составит 3–5 вопросов по теме: теория и практика." ok="Начать" onOk={() => { setConfirm(false); startQuiz(); }} onCancel={() => setConfirm(false)} />}
   </section>;
 }
 
@@ -369,7 +383,7 @@ function Sheet({ title, text, ok, danger, onOk, onCancel }: { title: string; tex
   </div></div>;
 }
 
-function Quiz({ teacher, mood, index, selected, checked, setSelected, checkAnswer, nextQuestion, go }: { teacher: Teacher; mood: Mood; index: number; selected: number | null; checked: boolean; setSelected: (v: number) => void; checkAnswer: () => void; nextQuestion: () => void; go: (s: Screen, direction?: BookDirection) => void }) {
+function Quiz({ questions, teacher, mood, index, selected, checked, setSelected, checkAnswer, nextQuestion, go }: { questions: QuizQuestion[]; teacher: Teacher; mood: Mood; index: number; selected: number | null; checked: boolean; setSelected: (v: number) => void; checkAnswer: () => void; nextQuestion: () => void; go: (s: Screen, direction?: BookDirection) => void }) {
   const question = questions[index];
   if (!question) return null;
   return <section className="screen quiz-screen">
