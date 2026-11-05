@@ -235,6 +235,7 @@ function App() {
       const exam: Exam = { id: Date.now(), topic, score, correct, total: questions.length, date: today, mascot: teacher, answers };
       setExams((o) => [exam, ...o]);
       setReward({ xp, score, streak, last: today, grew, up: levelOf(next.xp) > levelOf(before.xp), level: levelOf(next.xp), badges: fresh });
+      setMessages([]); setChatDraft(""); setChatPhoto(undefined); setTopic("Новая тема"); setSolved(0); setChatError("");
       go("result");
       return;
     }
@@ -251,7 +252,7 @@ function App() {
         {(turn ? [turn.from, screen] : [screen]).map((page) => {
           const outgoing = page !== screen;
           return <div key={page} data-page={page} className={`book-page ${outgoing ? "page-outgoing" : "page-current"}`} inert={outgoing || Boolean(turn)} aria-hidden={outgoing || undefined}>
-        {page === "home" && <Home teacher={teacher} mood={mood} bubble={bubble} name={copy.name} average={average} count={exams.length} level={level} streak={progress.streak} menuOpen={menuOpen} setMenuOpen={setMenuOpen}
+        {page === "home" && <Home teacher={teacher} mood={mood} bubble={bubble} name={copy.name} userName={profile.name} average={average} count={exams.length} level={level} streak={progress.streak} menuOpen={menuOpen} setMenuOpen={setMenuOpen}
           onTap={() => say(pick(copy.taps), "happy", 1200)}
           startTopic={() => { setBubble(pick(copy.greetings)); setMood("listen"); go("chat"); }} go={go} />}
         {page === "chat" && <Chat text={chatDraft} setText={setChatDraft} image={chatPhoto} setImage={setChatPhoto} teacher={teacher} mood={mood} setMood={setMood} bubble={bubble} setBubble={setBubble} messages={messages} typing={typing} solved={teacherReplies(messages) >= MIN_TEACHER_REPLIES ? 1 : 0} send={send} go={go} error={chatError} stop={() => activeRequest.current?.abort()}
@@ -273,11 +274,11 @@ function App() {
   );
 }
 
-function Home({ teacher, mood, bubble, name, average, count, level, streak, menuOpen, setMenuOpen, onTap, startTopic, go }: { teacher: Teacher; mood: Mood; bubble: string; name: string; average: string; count: number; level: number; streak: number; menuOpen: boolean; setMenuOpen: (v: boolean) => void; onTap: () => void; startTopic: () => void; go: (s: Screen, direction?: BookDirection) => void }) {
+function Home({ teacher, mood, bubble, name, userName, average, count, level, streak, menuOpen, setMenuOpen, onTap, startTopic, go }: { teacher: Teacher; mood: Mood; bubble: string; name: string; userName: string; average: string; count: number; level: number; streak: number; menuOpen: boolean; setMenuOpen: (v: boolean) => void; onTap: () => void; startTopic: () => void; go: (s: Screen, direction?: BookDirection) => void }) {
   const [jump, setJump] = useState(0);
   return <section className="screen home-screen">
     <header className="topbar entrance">
-      <Button variant="bare" size="bare" aria-label="Профиль" className={`lvl-avatar lvl-${level}`} onClick={() => go("profile")}>{name[0]}<em>{level}</em></Button>
+      <Button variant="bare" size="bare" aria-label="Профиль" className={`lvl-avatar lvl-${level}`} onClick={() => go("profile")}>{(userName.trim()[0] || name[0]).toUpperCase()}<em>{level}</em></Button>
       <div className="streak"><Flame size={16} fill="currentColor"/><strong>{streak}</strong><span>{daysWord(streak)}</span></div>
       <div className="menu-wrap">
         <Button size="icon" variant="soft" aria-label="Открыть меню" onClick={() => setMenuOpen(!menuOpen)}><MoreHorizontal /></Button>
