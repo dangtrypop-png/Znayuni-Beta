@@ -278,7 +278,7 @@ function Home({ teacher, mood, bubble, name, userName, average, count, level, st
   const [jump, setJump] = useState(0);
   return <section className="screen home-screen">
     <header className="topbar entrance">
-      <Button variant="bare" size="bare" aria-label="Профиль" className={`lvl-avatar lvl-${level}`} onClick={() => go("profile")}>{(userName.trim()[0] || name[0]).toUpperCase()}<em>{level}</em></Button>
+      <Button variant="bare" size="bare" aria-label="Профиль" className={`lvl-avatar lvl-${level}`} onClick={() => go("profile")}>{(userName.trim()[0] ?? name[0] ?? "Я").toUpperCase()}<em>{level}</em></Button>
       <div className="streak"><Flame size={16} fill="currentColor"/><strong>{streak}</strong><span>{daysWord(streak)}</span></div>
       <div className="menu-wrap">
         <Button size="icon" variant="soft" aria-label="Открыть меню" onClick={() => setMenuOpen(!menuOpen)}><MoreHorizontal /></Button>
