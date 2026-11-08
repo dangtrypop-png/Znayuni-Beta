@@ -17,3 +17,9 @@
 # Book page transitions
 - [x] Add forward/back paper turns, preserve chat drafts/photos, and handle repeated taps and reduced motion.
 - [x] Remove the two decorative stars beside the home mascot and verify navigation.
+## Ощущение приложения
+- [x] Нижние закладки (Учёба / Тетрадь / Наклейки / Профиль)
+- [x] Звуки, вибрация, анимация XP, конфетти
+- [ ] Квесты дня и быстрый старт на главной
+- [ ] Работа над ошибками в тетради
+- [ ] Маскот с учётом времени суток
