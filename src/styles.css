@@ -438,7 +438,7 @@ body { background: var(--paper-edge); }
 
 /* Нижние закладки книги */
 .has-tabs .book-page > .screen{padding-bottom:5.2rem;box-sizing:border-box}
-.tab-bar{position:fixed;left:50%;translate:-50% 0;width:min(100%,430px);box-sizing:border-box;bottom:0;z-index:30;display:grid;grid-template-columns:repeat(4,1fr);gap:.35rem;padding:.4rem .7rem calc(.5rem + env(safe-area-inset-bottom));background:linear-gradient(to top,var(--background) 70%,transparent)}
+.tab-bar{position:fixed;left:50%;translate:-50% 0;width:min(100%,430px);box-sizing:border-box;bottom:0;z-index:80;display:grid;grid-template-columns:repeat(4,1fr);gap:.35rem;padding:.4rem .7rem calc(.5rem + env(safe-area-inset-bottom));background:linear-gradient(to top,var(--background) 70%,transparent)}
 .tab-mark{display:flex;flex-direction:column;align-items:center;gap:.15rem;padding:.55rem .2rem .45rem;background:var(--cream);color:color-mix(in oklab,var(--foreground) 60%,transparent);border:1.5px solid color-mix(in oklab,var(--foreground) 22%,transparent);border-radius:.9rem .9rem .35rem .35rem;box-shadow:0 3px 0 color-mix(in oklab,var(--foreground) 14%,transparent);font:700 .7rem var(--font-display);transition:transform .25s cubic-bezier(.3,1.6,.5,1),color .2s,background .2s}
 .tab-1{rotate:-1.5deg}.tab-2{rotate:1deg;translate:0 2px}.tab-3{rotate:-.8deg;translate:0 1px}.tab-4{rotate:1.6deg}
 .tab-mark.active{color:var(--foreground);background:var(--sky);transform:translateY(-5px) scale(1.04);box-shadow:0 5px 0 color-mix(in oklab,var(--sky) 60%,var(--foreground))}
