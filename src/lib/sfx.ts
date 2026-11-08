@@ -39,11 +39,17 @@ function noise(start: number, dur: number, vol = 0.08, freq = 1800) {
 
 function buzz(ms: number | number[]) { if (enabled && typeof navigator !== "undefined") navigator.vibrate?.(ms); }
 
+// Мягкий «деревянный» тон: синус + тихий обертон, быстрое затухание, без резких волн.
+function pluck(freq: number, start: number, dur = 0.35, vol = 0.07) {
+  tone(freq, start, dur, "sine", vol);
+  tone(freq * 2, start, dur * 0.5, "sine", vol * 0.25);
+}
+
 export const sfx = {
-  tap() { tone(520, 0, 0.06, "triangle", 0.06); buzz(8); },
-  page() { noise(0, 0.22, 0.07, 2400); noise(0.05, 0.16, 0.05, 1200); },
-  correct() { tone(660, 0, 0.12, "triangle"); tone(990, 0.09, 0.22, "triangle"); buzz(15); },
-  wrong() { tone(220, 0, 0.22, "square", 0.05, 150); buzz([30, 40, 30]); },
-  fire() { noise(0, 0.6, 0.1, 700); tone(300, 0.1, 0.5, "sawtooth", 0.03, 600); buzz(40); },
-  win() { [523, 659, 784, 1047].forEach((f, i) => tone(f, i * 0.1, 0.25, "triangle", 0.1)); buzz([20, 50, 20]); },
+  tap() { tone(880, 0, 0.04, "sine", 0.025); buzz(6); },
+  page() { noise(0, 0.18, 0.018, 900); },
+  correct() { pluck(784, 0, 0.3); pluck(1175, 0.08, 0.4); buzz(12); },
+  wrong() { pluck(330, 0, 0.3, 0.06); pluck(262, 0.1, 0.4, 0.05); buzz(25); },
+  fire() { noise(0, 0.5, 0.025, 500); pluck(523, 0.15, 0.4, 0.05); pluck(784, 0.3, 0.5, 0.05); buzz(30); },
+  win() { [523, 659, 784, 1047].forEach((f, i) => pluck(f, i * 0.12, 0.5, 0.06)); buzz([15, 40, 15]); },
 };
