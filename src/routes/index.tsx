@@ -1,6 +1,6 @@
 import { NotesStack } from "@/components/notes-stack";
 import { createFileRoute } from "@tanstack/react-router";
-import { ArrowLeft, ArrowUp, Check, ChevronRight, Flag, Flame, History, LogOut, MoreHorizontal, Paperclip, RotateCcw, Settings, Sparkles, Star, X, BookOpen, UserRound } from "lucide-react";
+import { ArrowLeft, ArrowUp, Check, ChevronRight, Flag, Flame, History, LogOut, NotebookPen, Sticker, MoreHorizontal, Paperclip, RotateCcw, Settings, Sparkles, Star, X, BookOpen, UserRound } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useBookNavigation, type BookDirection } from "@/hooks/use-book-navigation";
 import { DefaultChatTransport, readUIMessageStream } from "ai";
@@ -8,6 +8,7 @@ import { MessageResponse } from "@/components/ai-elements/message";
 import { PromptInput, PromptInputTextarea, PromptInputFooter, PromptInputSubmit } from "@/components/ai-elements/prompt-input";
 import { prepareTutorPhoto, restoreMessages, toTutorMessages, type TutorMessage } from "@/lib/tutor-chat";
 import { quizSchema, teacherReplies, MIN_TEACHER_REPLIES, type QuizQuestion } from "@/lib/quiz";
+import { sfx, setSoundEnabled } from "@/lib/sfx";
 import { TutorSuggestions } from "@/components/tutor-suggestions";
 const STORE_KEY = "znayuni-state-v1";
 
@@ -57,7 +58,7 @@ export const Route = createFileRoute("/")({
 });
 
 type Screen = "home" | "chat" | "quiz" | "result" | "streak" | "history" | "exam" | "settings" | "profile";
-type Reward = { xp: number; score: number; streak: number; last: string; grew: boolean; up: boolean; level: number; badges: Badge[] };
+type Reward = { fromPct: number; toPct: number; xp: number; score: number; streak: number; last: string; grew: boolean; up: boolean; level: number; badges: Badge[] };
 type Message = TutorMessage;
 type ExamAnswer = { question: string; options: string[]; user: string | null; correct: string };
 type Exam = { id: number; topic: string; score: number; correct: number; total: number; date: string; mascot: Teacher; answers: ExamAnswer[] };
@@ -140,6 +141,7 @@ function App() {
     } catch { setChatError("Не хватает места в браузере: переписка не сохранена. Освободи место перед обновлением страницы."); }
   }, [loaded, profile, teacher, messages, exams, progress, topic, detail, dark, sound, solved]);
 
+  useEffect(() => { setSoundEnabled(sound); }, [sound]);
   useEffect(() => { document.documentElement.classList.toggle("dark", dark); }, [dark]);
   useEffect(() => { setBubble(pick(teacherCopy[teacher].greetings)); setMood("wait"); }, [teacher]);
 
@@ -149,7 +151,7 @@ function App() {
   const average = avg === null ? "—" : fmt(avg);
 
   const say = (text: string, m: Mood, back = 1600) => { setBubble(text); setMood(m); if (back) window.setTimeout(() => setMood("wait"), back); };
-  function go(next: Screen, direction: BookDirection = "forward") { setMenuOpen(false); turnPage(next, direction); }
+  function go(next: Screen, direction: BookDirection = "forward") { setMenuOpen(false); if (next !== screen) sfx.page(); turnPage(next, direction); }
   function logout() {
     activeRequest.current?.abort();
     setMenuOpen(false);
@@ -205,7 +207,7 @@ function App() {
     if (selected === null) return;
     setChecked(true);
     setPicks((p) => { const n = [...p]; n[questionIndex] = selected; return n; });
-    if (selected === questions[questionIndex]?.correct) say("Точно!", "happy"); else say("Ой…", "sad");
+    if (selected === questions[questionIndex]?.correct) { sfx.correct(); say("Точно!", "happy"); } else { sfx.wrong(); say("Ой…", "sad"); }
   }
 
   function nextQuestion() {
@@ -234,7 +236,7 @@ function App() {
       setProgress(next);
       const exam: Exam = { id: Date.now(), topic, score, correct, total: questions.length, date: today, mascot: teacher, answers };
       setExams((o) => [exam, ...o]);
-      setReward({ xp, score, streak, last: today, grew, up: levelOf(next.xp) > levelOf(before.xp), level: levelOf(next.xp), badges: fresh });
+      setReward({ fromPct: levelProgress(before.xp).pct, toPct: levelOf(next.xp) > levelOf(before.xp) ? 100 : levelProgress(next.xp).pct, xp, score, streak, last: today, grew, up: levelOf(next.xp) > levelOf(before.xp), level: levelOf(next.xp), badges: fresh });
       setMessages([]); setChatDraft(""); setChatPhoto(undefined); setTopic("Новая тема"); setSolved(0); setChatError("");
       go("result");
       return;
@@ -244,7 +246,7 @@ function App() {
 
   return (
     <div className="app-shell">
-      <div className="phone-frame">
+      <div className={`phone-frame ${profile && TABS.some((t) => t.id === screen) ? "has-tabs" : ""}`}>
         {quizLoading && <div className="quiz-loading" role="status"><div className="quiz-loading-card"><img src={characterImages[teacher].listen} alt="" /><strong>{copy.name} составляет вопросы…</strong><span>по теме нашего разговора</span><div className="quiz-loading-dots"><i/><i/><i/></div></div></div>}
         {!profile ? <Onboarding teacher={teacher} setTeacher={setTeacher} detail={detail} setDetail={setDetail} dark={dark} setDark={setDark}
           onComplete={(value) => { setProfile(value); setTeacher(value.teacher); setDetail(value.detail); setDark(value.dark); go("home"); }} /> : <>
@@ -268,6 +270,7 @@ function App() {
           </div>;
         })}
         </div>
+        {TABS.some((t) => t.id === screen) && <TabBar screen={screen} go={go} />}
         </>}
       </div>
     </div>
@@ -306,6 +309,26 @@ function Home({ teacher, mood, bubble, name, userName, average, count, level, st
       <div className="page-colophon"><span>{"\n"}</span><span>01 / УЧИМСЯ</span></div>
     </footer>
   </section>;
+}
+
+const TABS: { id: Screen; label: string; Icon: typeof BookOpen }[] = [
+  { id: "home", label: "Учёба", Icon: BookOpen },
+  { id: "history", label: "Тетрадь", Icon: NotebookPen },
+  { id: "profile", label: "Наклейки", Icon: Sticker },
+  { id: "settings", label: "Профиль", Icon: UserRound },
+];
+
+function TabBar({ screen, go }: { screen: Screen; go: (s: Screen, direction?: BookDirection) => void }) {
+  const current = TABS.findIndex((t) => t.id === screen);
+  return <nav className="tab-bar" aria-label="Разделы">
+    {TABS.map(({ id, label, Icon }, i) => <Button variant="bare" size="bare" key={id} aria-current={i === current ? "page" : undefined} className={`tab-mark tab-${i + 1} ${i === current ? "active" : ""}`}
+      onClick={() => { if (i === current) return; sfx.tap(); go(id, i > current ? "forward" : "back"); }}><Icon size={19} /><span>{label}</span></Button>)}
+  </nav>;
+}
+
+function Confetti() {
+  const colors = ["var(--primary)", "var(--sky)", "var(--accent)", "oklch(0.86 0.15 92)", "oklch(0.78 0.12 150)"];
+  return <div className="confetti" aria-hidden="true">{Array.from({ length: 28 }, (_, i) => <i key={i} style={{ ["--x" as string]: `${(i * 37) % 100}%`, ["--d" as string]: `${(i % 7) * 90}ms`, ["--r" as string]: `${(i * 53) % 360}deg`, ["--c" as string]: colors[i % colors.length], ["--s" as string]: `${0.9 + (i % 4) * 0.25}` }} />)}</div>;
 }
 
 function BackHeader({ title, onBack, action }: { title: string; onBack: () => void; action?: React.ReactNode }) {
@@ -404,18 +427,22 @@ function Quiz({ questions, teacher, mood, index, selected, checked, setSelected,
 
 function Result({ teacher, reward, next }: { teacher: Teacher; reward: Reward; next: () => void }) {
   const good = reward.score >= 4;
-  return <section className="screen result-screen celebrate"><div className="result-burst"><Star/><Star/><Sparkles/></div>
+  const [pct, setPct] = useState(reward.fromPct);
+  useEffect(() => { sfx.win(); const t = window.setTimeout(() => setPct(reward.toPct), 1200); return () => window.clearTimeout(t); }, [reward]);
+  return <section className="screen result-screen celebrate">{good && <Confetti />}<div className="result-burst"><Star/><Star/><Sparkles/></div>
     <img className="result-character celebrate-mascot" src={characterImages[teacher][reward.score >= 3 ? "happy" : "sad"]} alt="Результат"/>
     <span className="eyebrow">Тема завершена</span><h1>{good ? "Вот это мощно!" : reward.score === 3 ? "Хороший шаг!" : "Уже ближе"}</h1>
     <div className="result-stats">
       <div className="result-stat reveal" style={{ animationDelay: "500ms" }}><Sparkles size={20}/><strong>+{reward.xp}</strong><span>XP</span></div>
       <div className="result-stat reveal" style={{ animationDelay: "900ms" }}><Star size={20}/><strong>{reward.score}</strong><span>оценка</span></div>
     </div>
+    <div className="result-xp reveal" style={{ animationDelay: "1100ms" }}><div className="xp-bar"><i style={{ width: `${pct}%` }} /></div><span>{reward.up ? `Новый уровень ${reward.level}!` : `Уровень ${reward.level}`}</span></div>
     <div className="result-actions"><Button variant="primary" size="lg" className="w-full press" onClick={next}>Дальше <ChevronRight size={20}/></Button></div></section>;
 }
 
 function StreakScreen({ teacher, reward, next }: { teacher: Teacher; reward: Reward; next: () => void }) {
   const marks = weekMarks(isoDay(new Date()), reward.last, reward.streak);
+  useEffect(() => { const t = window.setTimeout(() => sfx.fire(), 300); return () => window.clearTimeout(t); }, []);
   return <section className="screen result-screen streak-screen">
     <div className="streak-scene"><img className="streak-mascot celebrate-mascot" src={characterImages[teacher].happy} alt=""/><div className="paper-flame" aria-hidden="true"><Flame fill="currentColor"/></div></div>
     <div className="streak-count reveal" style={{ animationDelay: "400ms" }}><strong>{reward.streak}</strong><span>{daysWord(reward.streak)} подряд</span></div>
