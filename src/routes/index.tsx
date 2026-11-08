@@ -246,7 +246,7 @@ function App() {
 
   return (
     <div className="app-shell">
-      <div className={`phone-frame ${profile && TABS.some((t) => t.id === screen) ? "has-tabs" : ""}`}>
+      <div className="phone-frame">
         {quizLoading && <div className="quiz-loading" role="status"><div className="quiz-loading-card"><img src={characterImages[teacher].listen} alt="" /><strong>{copy.name} составляет вопросы…</strong><span>по теме нашего разговора</span><div className="quiz-loading-dots"><i/><i/><i/></div></div></div>}
         {!profile ? <Onboarding teacher={teacher} setTeacher={setTeacher} detail={detail} setDetail={setDetail} dark={dark} setDark={setDark}
           onComplete={(value) => { setProfile(value); setTeacher(value.teacher); setDetail(value.detail); setDark(value.dark); go("home"); }} /> : <>
@@ -270,7 +270,6 @@ function App() {
           </div>;
         })}
         </div>
-        {TABS.some((t) => t.id === screen) && <TabBar screen={screen} go={go} />}
         </>}
       </div>
     </div>
@@ -311,20 +310,6 @@ function Home({ teacher, mood, bubble, name, userName, average, count, level, st
   </section>;
 }
 
-const TABS: { id: Screen; label: string; Icon: typeof BookOpen }[] = [
-  { id: "home", label: "Учёба", Icon: BookOpen },
-  { id: "history", label: "Тетрадь", Icon: NotebookPen },
-  { id: "profile", label: "Наклейки", Icon: Sticker },
-  { id: "settings", label: "Профиль", Icon: UserRound },
-];
-
-function TabBar({ screen, go }: { screen: Screen; go: (s: Screen, direction?: BookDirection) => void }) {
-  const current = TABS.findIndex((t) => t.id === screen);
-  return <nav className="tab-bar" aria-label="Разделы">
-    {TABS.map(({ id, label, Icon }, i) => <Button variant="bare" size="bare" key={id} aria-current={i === current ? "page" : undefined} className={`tab-mark tab-${i + 1} ${i === current ? "active" : ""}`}
-      onClick={() => { if (i === current) return; sfx.tap(); go(id, i > current ? "forward" : "back"); }}><Icon size={19} /><span>{label}</span></Button>)}
-  </nav>;
-}
 
 function Confetti() {
   const colors = ["var(--primary)", "var(--sky)", "var(--accent)", "oklch(0.86 0.15 92)", "oklch(0.78 0.12 150)"];
