@@ -1,6 +1,6 @@
 import { NotesStack } from "@/components/notes-stack";
 import { createFileRoute } from "@tanstack/react-router";
-import { ArrowLeft, ArrowUp, Check, ChevronRight, Flag, Flame, History, LogOut, NotebookPen, Sticker, MoreHorizontal, Paperclip, RotateCcw, Settings, Sparkles, Star, X, BookOpen, UserRound } from "lucide-react";
+import { ArrowLeft, ArrowUp, Check, ChevronRight, Flag, Flame, History, LogOut, NotebookPen, Sticker, MoreHorizontal, Paperclip, RotateCcw, Settings, Sparkles, Star, X, BookOpen } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useBookNavigation, type BookDirection } from "@/hooks/use-book-navigation";
 import { DefaultChatTransport, readUIMessageStream } from "ai";
@@ -142,6 +142,7 @@ function App() {
   }, [loaded, profile, teacher, messages, exams, progress, topic, detail, dark, sound, solved]);
 
   useEffect(() => { setSoundEnabled(sound); }, [sound]);
+  function changeSound(value: boolean) { setSoundEnabled(value); setSound(value); }
   useEffect(() => { document.documentElement.classList.toggle("dark", dark); }, [dark]);
   useEffect(() => { setBubble(pick(teacherCopy[teacher].greetings)); setMood("wait"); }, [teacher]);
 
@@ -181,6 +182,7 @@ function App() {
         setMessages([...next, { from: "teacher", text: answer }]);
       }
       if (!answer.trim()) throw new Error("Учитель не дал ответа на этот вопрос.");
+      if (!controller.signal.aborted) sfx.message();
       say("Ясно!", "happy");
     } catch (error) {
       if (!controller.signal.aborted) { setChatError(error instanceof Error ? error.message : "Нет связи с учителем."); say("Ой…", "sad"); }
@@ -266,7 +268,7 @@ function App() {
         {page === "history" && <HistoryScreen items={exams} average={average} go={go} open={(e) => { setOpenExam(e); go("exam"); }} />}
         {page === "exam" && openExam && <ExamDetail exam={openExam} go={go} />}
         {page === "profile" && <ProfileScreen profile={profile} progress={progress} items={exams} average={average} studied={exams.length} go={go} open={(e) => { setOpenExam(e); go("exam"); }} />}
-        {page === "settings" && <SettingsScreen name={profile.name} setName={(n) => setProfile((p) => p && { ...p, name: n })} teacher={teacher} setTeacher={setTeacher} sound={sound} setSound={setSound} detail={detail} setDetail={setDetail} dark={dark} setDark={setDark} logout={logout} reset={() => { setExams([]); setProgress(emptyProgress); setReward(null); }} go={go} />}
+        {page === "settings" && <SettingsScreen name={profile.name} setName={(n) => setProfile((p) => p && { ...p, name: n })} teacher={teacher} setTeacher={setTeacher} sound={sound} setSound={changeSound} detail={detail} setDetail={setDetail} dark={dark} setDark={setDark} logout={logout} reset={() => { setExams([]); setProgress(emptyProgress); setReward(null); }} go={go} />}
           </div>;
         })}
         </div>
@@ -285,7 +287,6 @@ function Home({ teacher, mood, bubble, name, userName, average, count, level, st
       <div className="menu-wrap">
         <Button size="icon" variant="soft" aria-label="Открыть меню" onClick={() => setMenuOpen(!menuOpen)}><MoreHorizontal /></Button>
         {menuOpen && <><div className="menu-scrim" onClick={() => setMenuOpen(false)} /><div className="quick-menu">
-          <Button variant="bare" size="bare" onClick={() => go("profile")}><UserRound size={18}/><span>Профиль</span><ChevronRight size={16}/></Button>
           <Button variant="bare" size="bare" onClick={() => go("history")}><History size={18}/><span>История</span><ChevronRight size={16}/></Button>
           <Button variant="bare" size="bare" onClick={() => go("settings")}><Settings size={18}/><span>Настройки</span><ChevronRight size={16}/></Button>
         </div></>}
@@ -403,7 +404,7 @@ function Quiz({ questions, teacher, mood, index, selected, checked, setSelected,
       {question.answers.map((answer, ai) => {
         const ok = checked && ai === question.correct;
         const bad = checked && selected === ai && !ok;
-        return <Button variant="bare" size="bare" key={answer} className={`answer ${selected === ai ? "selected" : ""} ${ok ? "correct" : ""} ${bad ? "wrong shake" : ""}`} onClick={() => !checked && setSelected(ai)}><span>{String.fromCharCode(65 + ai)}</span>{answer}{ok && <Check size={20}/>}</Button>;
+        return <Button variant="bare" size="bare" key={answer} className={`answer ${selected === ai ? "selected" : ""} ${ok ? "correct" : ""} ${bad ? "wrong shake" : ""}`} onClick={() => { if (!checked) { sfx.select(); setSelected(ai); } }} disabled={checked}><span>{String.fromCharCode(65 + ai)}</span>{answer}{ok && <Check size={20}/>}</Button>;
       })}
     </div>{checked && <div className="feedback entrance"><strong>{selected === question.correct ? "Точно!" : "Почти."}</strong><span>{question.hint}</span></div>}</main>
     <footer className="sticky-action"><Button variant="primary" size="lg" className="w-full press" disabled={selected === null} onClick={checked ? nextQuestion : checkAnswer}>{checked ? (index === questions.length - 1 ? "Результат" : "Дальше") : "Проверить"}</Button></footer>
@@ -485,7 +486,7 @@ function SettingsScreen({ name, setName, teacher, setTeacher, sound, setSound, d
     <div className="setting-group"><label>Тема</label><div className="segmented">{[[false, "Светлая"], [true, "Тёмная"]].map(([v, l]) => <Button variant="bare" size="bare" key={String(v)} className={dark === v ? "active" : ""} onClick={() => setDark(v as boolean)}>{l as string}</Button>)}</div></div>
     <div className="setting-group"><label>Учитель</label><div className="teacher-picker">{(["yuni", "rei"] as Teacher[]).map((t) => <Button variant="bare" size="bare" key={t} className={teacher === t ? "active" : ""} onClick={() => setTeacher(t)}><img src={characterImages[t].happy} alt=""/><span>{teacherCopy[t].name}</span>{teacher === t && <Check className="tick"/>}</Button>)}</div></div>
     <div className="setting-group"><label>Как объяснять</label><div className="segmented vertical">{explanationOptions.map(([v, l]) => <Button variant="bare" size="bare" key={v} aria-pressed={detail === v} className={detail === v ? "active" : ""} onClick={() => setDetail(v)}>{l}{detail === v && <Check size={18}/>}</Button>)}</div></div>
-    <div className="setting-row"><div><strong>Звуки и реакции</strong><span>Делают занятия живее</span></div><Button variant="bare" size="bare" className={`switch ${sound ? "on" : ""}`} onClick={() => setSound(!sound)} aria-label="Переключить звук"><i/></Button></div>
+    <div className="setting-row"><div><strong>Звуки и реакции</strong><span>Делают занятия живее</span></div><Button variant="bare" size="bare" className={`switch ${sound ? "on" : ""}`} onClick={() => setSound(!sound)} role="switch" aria-checked={sound} aria-label="Переключить звук"><i/></Button></div>
     <Button variant="danger" size="lg" onClick={() => setAsk("reset")}><RotateCcw size={19}/>Сбросить прогресс</Button>
     <Button variant="ghost" size="lg" onClick={() => setAsk("logout")}><LogOut size={19}/>Выйти из аккаунта</Button>
   </main>
