@@ -20,16 +20,17 @@ export type Database = {
           exam_id: string
           id: string
           is_correct: boolean
-          options: Json
+          options: NonNullable<Json>
           question_text: string
           user_answer: string | null
         }
+        ComputedFields: never
         Insert: {
           correct_answer: string
           exam_id: string
           id?: string
           is_correct?: boolean
-          options?: Json
+          options?: NonNullable<Json>
           question_text: string
           user_answer?: string | null
         }
@@ -38,7 +39,7 @@ export type Database = {
           exam_id?: string
           id?: string
           is_correct?: boolean
-          options?: Json
+          options?: NonNullable<Json>
           question_text?: string
           user_answer?: string | null
         }
@@ -63,6 +64,7 @@ export type Database = {
           total_count: number
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           correct_count: number
           created_at?: string
@@ -93,6 +95,7 @@ export type Database = {
           role: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           content: string
           created_at?: string
@@ -126,6 +129,7 @@ export type Database = {
           user_id: string
           xp: number
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           explain_style?: string
@@ -167,6 +171,7 @@ export type Database = {
           id: string
           name: string
         }
+        ComputedFields: never
         Insert: {
           description?: string
           emoji?: string
@@ -188,6 +193,7 @@ export type Database = {
           topic_name: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           id?: string
           studied_at?: string
@@ -209,6 +215,7 @@ export type Database = {
           sticker_id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           earned_at?: string
           id?: string
