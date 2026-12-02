@@ -20,3 +20,5 @@
 - Use the shared book-navigation hook for internal page turns, retain outgoing keyed pages only during transitions, and keep chat drafts/photos in App state; this prevents duplicate pages and lost unsent work.
 
 - Serve uploaded sound clips through asset pointers and the shared sound helper; shared buttons play a tap only when their action did not already play a specific sound, preserving the global sound/reaction toggle.
+
+- Keep chess setup and sticker views in a shared internal-screen component with browser-safe chess catalog/progress helpers; persist per-level statistics and preferences in the existing versioned app state to avoid splitting navigation or storage.

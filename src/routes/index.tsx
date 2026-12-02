@@ -1,3 +1,5 @@
+import { ChessSetup, ChessStickers, PawnIcon } from "@/components/chess-setup";
+import { CHESS_LEVELS, chessStickerEarned, emptyChessProgress, restoreChessProgress, type ChessLevelId, type ChessColor } from "@/lib/chess-progress";
 import { NotesStack } from "@/components/notes-stack";
 import { createFileRoute } from "@tanstack/react-router";
 import { ArrowLeft, ArrowUp, Check, ChevronRight, Flag, Flame, History, LogOut, NotebookPen, Sticker, MoreHorizontal, Paperclip, RotateCcw, Settings, Sparkles, Star, X, BookOpen } from "lucide-react";
@@ -57,7 +59,7 @@ export const Route = createFileRoute("/")({
   component: App,
 });
 
-type Screen = "home" | "chat" | "quiz" | "result" | "streak" | "history" | "exam" | "settings" | "profile";
+type Screen = "chess" | "home" | "chat" | "quiz" | "result" | "streak" | "history" | "exam" | "settings" | "profile";
 type Reward = { fromPct: number; toPct: number; xp: number; score: number; streak: number; last: string; grew: boolean; up: boolean; level: number; badges: Badge[] };
 type Message = TutorMessage;
 type ExamAnswer = { question: string; options: string[]; user: string | null; correct: string };
@@ -84,6 +86,9 @@ export function detectSubject(t: string) {
 }
 
 function App() {
+  const [chessProgress, setChessProgress] = useState(emptyChessProgress);
+  const [chessLevel, setChessLevel] = useState<ChessLevelId | null>(null);
+  const [chessColor, setChessColor] = useState<ChessColor>("random");
   const [profile, setProfile] = useState<DemoProfile | null>(null);
   const { screen, turn, go: turnPage, reset: resetPages } = useBookNavigation<Screen>("home");
   const [chatDraft, setChatDraft] = useState("");
@@ -119,6 +124,9 @@ function App() {
       const raw = localStorage.getItem(STORE_KEY);
       if (raw) {
         const s = JSON.parse(raw);
+        setChessProgress(restoreChessProgress(s.chessProgress));
+        if (CHESS_LEVELS.some((l) => l.id === s.chessLevel)) setChessLevel(s.chessLevel);
+        if (["white", "black", "random"].includes(s.chessColor)) setChessColor(s.chessColor);
         if (s.profile) { setProfile(s.profile); setTeacher(s.profile.teacher ?? "yuni"); }
         if (Array.isArray(s.messages)) setMessages(restoreMessages(s.messages));
         if (Array.isArray(s.exams)) setExams(s.exams);
@@ -137,9 +145,9 @@ function App() {
     try {
       if (!profile) { localStorage.removeItem(STORE_KEY); return; }
       const msgs = messages;
-      localStorage.setItem(STORE_KEY, JSON.stringify({ profile: { ...profile, teacher, detail, dark }, messages: msgs, exams, progress, topic, detail, dark, sound, solved }));
+      localStorage.setItem(STORE_KEY, JSON.stringify({ profile: { ...profile, teacher, detail, dark }, messages: msgs, exams, progress, topic, detail, dark, sound, solved, chessProgress, chessLevel, chessColor }));
     } catch { setChatError("Не хватает места в браузере: переписка не сохранена. Освободи место перед обновлением страницы."); }
-  }, [loaded, profile, teacher, messages, exams, progress, topic, detail, dark, sound, solved]);
+  }, [loaded, profile, teacher, messages, exams, progress, topic, detail, dark, sound, solved, chessProgress, chessLevel, chessColor]);
 
   useEffect(() => { setSoundEnabled(sound); }, [sound]);
   function changeSound(value: boolean) { setSoundEnabled(value); setSound(value); }
@@ -156,6 +164,7 @@ function App() {
   function logout() {
     activeRequest.current?.abort();
     setMenuOpen(false);
+    setChessProgress(emptyChessProgress()); setChessLevel(null); setChessColor("random");
     setProfile(null); setMessages([]); setExams([]); setProgress(emptyProgress);
     setReward(null); setOpenExam(null); setSolved(0); setTopic("Новая тема"); setChatDraft(""); setChatPhoto(undefined); resetPages();
   }
@@ -259,6 +268,7 @@ function App() {
         {page === "home" && <Home teacher={teacher} mood={mood} bubble={bubble} name={copy.name} userName={profile.name} average={average} count={exams.length} level={level} streak={progress.streak} menuOpen={menuOpen} setMenuOpen={setMenuOpen}
           onTap={() => say(pick(copy.taps), "happy", 1200)}
           startTopic={() => { setBubble(pick(copy.greetings)); setMood("listen"); go("chat"); }} go={go} />}
+        {page === "chess" && <ChessSetup teacher={teacher} progress={chessProgress} selected={chessLevel} color={chessColor} onSelect={setChessLevel} onColor={setChessColor} onBack={() => { if (chessLevel) setChessLevel(null); else go("home", "back"); }} />}
         {page === "chat" && <Chat text={chatDraft} setText={setChatDraft} image={chatPhoto} setImage={setChatPhoto} teacher={teacher} mood={mood} setMood={setMood} bubble={bubble} setBubble={setBubble} messages={messages} typing={typing} solved={teacherReplies(messages) >= MIN_TEACHER_REPLIES ? 1 : 0} send={send} go={go} error={chatError} stop={() => activeRequest.current?.abort()}
           early={() => { say("Рано!", "sad"); setMessages((o) => [...o, { from: "teacher", text: "Мы ещё толком ничего не разобрали — давай сначала разберём тему, а потом тест!" }]); }}
           startQuiz={startQuiz} />}
@@ -267,8 +277,8 @@ function App() {
         {page === "streak" && reward && <StreakScreen teacher={teacher} reward={reward} next={() => go("home")} />}
         {page === "history" && <HistoryScreen items={exams} average={average} go={go} open={(e) => { setOpenExam(e); go("exam"); }} />}
         {page === "exam" && openExam && <ExamDetail exam={openExam} go={go} />}
-        {page === "profile" && <ProfileScreen profile={profile} progress={progress} items={exams} average={average} studied={exams.length} go={go} open={(e) => { setOpenExam(e); go("exam"); }} />}
-        {page === "settings" && <SettingsScreen name={profile.name} setName={(n) => setProfile((p) => p && { ...p, name: n })} teacher={teacher} setTeacher={setTeacher} sound={sound} setSound={changeSound} detail={detail} setDetail={setDetail} dark={dark} setDark={setDark} logout={logout} reset={() => { setExams([]); setProgress(emptyProgress); setReward(null); }} go={go} />}
+        {page === "profile" && <ProfileScreen chessProgress={chessProgress} profile={profile} progress={progress} items={exams} average={average} studied={exams.length} go={go} open={(e) => { setOpenExam(e); go("exam"); }} />}
+        {page === "settings" && <SettingsScreen name={profile.name} setName={(n) => setProfile((p) => p && { ...p, name: n })} teacher={teacher} setTeacher={setTeacher} sound={sound} setSound={changeSound} detail={detail} setDetail={setDetail} dark={dark} setDark={setDark} logout={logout} reset={() => { setChessProgress(emptyChessProgress()); setExams([]); setProgress(emptyProgress); setReward(null); }} go={go} />}
           </div>;
         })}
         </div>
@@ -305,7 +315,7 @@ function Home({ teacher, mood, bubble, name, userName, average, count, level, st
         <Button variant="bare" size="bare" className="chip" onClick={() => go("history")}><BookOpen size={16}/><strong>{count}</strong><span>тем</span></Button>
         <Button variant="bare" size="bare" className="chip" onClick={() => go("history")}><Star size={16}/><strong>{average}</strong><span>оценка</span></Button>
       </div>
-      <Button variant="primary" size="lg" className="w-full press" onClick={startTopic}>Новая тема <span className="cta-arrow"><ChevronRight size={20}/></span></Button>
+      <div className="home-actions"><Button variant="primary" size="lg" className="press" onClick={startTopic}>Новая тема <span className="cta-arrow"><ChevronRight size={20}/></span></Button><Button variant="soft" size="icon" className="home-chess-button" title="Шахматы" aria-label="Шахматы" onClick={() => go("chess")}><PawnIcon/></Button></div>
       <div className="page-colophon"><span>{"\n"}</span><span>{"\n"}</span></div>
     </footer>
   </section>;
@@ -443,9 +453,9 @@ function ExamRowView({ e, i, open }: { e: Exam; i: number; open: (e: Exam) => vo
   return <Button variant="bare" size="bare" className="history-row entrance" style={{ animationDelay: `${i * 50}ms` }} onClick={() => open(e)}><div className="history-icon"><Check/></div><div><strong>{e.topic}</strong><span>{dateOf(e.date)}</span></div><b>{e.score}</b></Button>;
 }
 
-function ProfileScreen({ profile, progress, items, average, studied, go, open }: { profile: DemoProfile; progress: Progress; items: Exam[]; average: string; studied: number; go: (s: Screen, direction?: BookDirection) => void; open: (e: Exam) => void }) {
+function ProfileScreen({ chessProgress, profile, progress, items, average, studied, go, open }: { chessProgress: ReturnType<typeof emptyChessProgress>; profile: DemoProfile; progress: Progress; items: Exam[]; average: string; studied: number; go: (s: Screen, direction?: BookDirection) => void; open: (e: Exam) => void }) {
   const { lvl, pct, left } = levelProgress(progress.xp);
-  const earned = BADGES.filter((b) => progress.badges.includes(b.id)).length;
+  const earned = BADGES.filter((b) => progress.badges.includes(b.id)).length + CHESS_LEVELS.filter((l) => chessStickerEarned(chessProgress, l.id)).length;
   return <section className="screen content-screen notebook-screen"><BackHeader title="Мой блокнот" onBack={() => go("home", "back")} /><main className={`content-body notebook lvl-${lvl}`}>
     <div className="demo-profile"><h2>{profile.name}</h2><p>{profile.email}</p></div>
     <div className="notebook-holes" aria-hidden="true"><i/><i/><i/><i/><i/><i/></div>
@@ -460,8 +470,9 @@ function ProfileScreen({ profile, progress, items, average, studied, go, open }:
     </div>
     <div className="pencil-title"><h3>История экзаменов</h3><span>{items.length} записей</span></div>
     <div className="history-paper">{items.length ? items.slice(0, 5).map((e, i) => <ExamRowView key={e.id} e={e} i={i} open={open}/>) : <div className="empty-state"><Sparkles/><p>Здесь появится твоя первая запись после темы.</p></div>}</div>
-    <div className="pencil-title sticker-title"><h3>Коллекция наклеек</h3><span>{earned}/{BADGES.length}</span></div>
+    <div className="pencil-title sticker-title"><h3>Коллекция наклеек</h3><span>{earned}/{BADGES.length + CHESS_LEVELS.length}</span></div>
     <div className="badge-grid">{BADGES.map((b, i) => { const done = progress.badges.includes(b.id); const [v, g] = b.goal(progress); return <div key={b.id} className={`badge sticker-${i + 1} ${done ? "earned" : "locked"}`} style={{ animationDelay: `${i * 40}ms` }}><div className="sticker-art"><img src={badgeArt[b.id]} alt={b.name}/>{!done && <span className="lock-mark">?</span>}</div><strong>{b.name}</strong><small>{done ? "Получено" : `${Math.min(v, g)}/${g} · ${b.desc}`}</small></div>; })}</div>
+    <div className="chess-section-heading"><h3>Шахматные наклейки</h3></div><ChessStickers progress={chessProgress}/>
   </main></section>;
 }
 
