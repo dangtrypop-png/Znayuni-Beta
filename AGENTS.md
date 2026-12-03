@@ -19,6 +19,6 @@
 - Keep tutor follow-up suggestions in a shared frontend control using the existing send flow without consuming drafts or pending photos; this preserves chat context and unsent work.
 - Use the shared book-navigation hook for internal page turns, retain outgoing keyed pages only during transitions, and keep chat drafts/photos in App state; this prevents duplicate pages and lost unsent work.
 
-- Serve uploaded sound clips through asset pointers and the shared sound helper; shared buttons play a tap only when their action did not already play a specific sound, preserving the global sound/reaction toggle.
+- Keep the shared feedback helper haptic-only and retain the legacy preference key; shared buttons avoid duplicate reactions so existing handlers and saved settings remain compatible.
 
 - Keep chess setup and sticker views in a shared internal-screen component with browser-safe chess catalog/progress helpers; persist per-level statistics and preferences in the existing versioned app state to avoid splitting navigation or storage.

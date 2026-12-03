@@ -1,49 +1,34 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { playSfx, setSoundEnabled, sfx, soundSources } from "@/lib/sfx";
+import { setSoundEnabled, sfx } from "@/lib/sfx";
 
-const play = vi.fn(() => Promise.resolve());
-const pause = vi.fn();
+const audio = vi.fn();
+const play = vi.fn();
 const vibrate = vi.fn();
 
-describe("uploaded sounds and reaction setting", () => {
+describe("silent reactions", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     setSoundEnabled(true);
-    vi.stubGlobal("Audio", class {
-      volume = 1;
-      currentTime = 0;
-      play = play;
-      pause = pause;
-      addEventListener = vi.fn();
-      cloneNode() { return this; }
-    });
+    vi.stubGlobal("Audio", audio);
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(play);
     Object.defineProperty(navigator, "vibrate", { configurable: true, value: vibrate });
   });
-  afterEach(() => { setSoundEnabled(false); vi.unstubAllGlobals(); });
+  afterEach(() => { setSoundEnabled(false); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
-  it("uses all eight supplied clips", () => {
-    expect(Object.keys(soundSources)).toEqual(["correct", "wrong", "page", "tap", "select", "result", "streak", "message"]);
-    for (const [name, url] of Object.entries(soundSources)) expect(url).toContain(`/${name}.mp3`);
-    sfx.correct(); sfx.wrong(); sfx.page(); sfx.tap(); sfx.select(); sfx.win(); sfx.fire(); sfx.message();
-    expect(play).toHaveBeenCalledTimes(8);
-  });
-
-  it("disables both sounds and reactions even when a caller passes true", () => {
-    setSoundEnabled(false);
-    playSfx("correct", true);
-    sfx.wrong(); sfx.tap(); sfx.select(); sfx.win(); sfx.fire();
+  it("never creates or plays audio for any application event", () => {
+    Object.values(sfx).forEach((event) => event());
+    expect(audio).not.toHaveBeenCalled();
     expect(play).not.toHaveBeenCalled();
-    expect(vibrate).not.toHaveBeenCalled();
+    expect(vibrate).toHaveBeenCalledWith(12);
   });
 
-  it("stops a playing clip immediately when muted and allows playback after enabling", () => {
-    sfx.page();
+  it("keeps the existing toggle controlling vibration only", () => {
     setSoundEnabled(false);
-    expect(pause).toHaveBeenCalledTimes(1);
-    sfx.page();
-    expect(play).toHaveBeenCalledTimes(1);
+    Object.values(sfx).forEach((event) => event());
+    expect(vibrate).not.toHaveBeenCalled();
     setSoundEnabled(true);
-    sfx.page();
-    expect(play).toHaveBeenCalledTimes(2);
+    sfx.tap();
+    expect(vibrate).toHaveBeenCalledWith(6);
+    expect(audio).not.toHaveBeenCalled();
   });
 });
