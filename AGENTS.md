@@ -22,3 +22,5 @@
 - Keep the shared feedback helper haptic-only and retain the legacy preference key; shared buttons avoid duplicate reactions so existing handlers and saved settings remain compatible.
 
 - Keep chess setup and sticker views in a shared internal-screen component with browser-safe chess catalog/progress helpers; persist per-level statistics and preferences in the existing versioned app state to avoid splitting navigation or storage.
+- Use chess.js for rules and replayable SAN histories, lazy-load the single-threaded Stockfish WASM worker for chess games, and keep sessions in the existing App storage; this preserves legality, reloads, and mobile performance without server dependencies.
+- Keep chess result accounting in a pure helper and guard each session against repeated recording; this keeps statistics and streaks consistent across re-renders.

@@ -502,3 +502,65 @@ body { background: var(--paper-edge); }
 .chess-color-piece.white{background:var(--cream);color:var(--foreground)}
 .chess-color-piece.black{background:var(--foreground);color:var(--cream)}
 @media(max-width:360px){.home-actions{gap:10px;grid-template-columns:minmax(0,1fr) 50px}.home-chess-button{width:50px}.home-actions>.paper-primary{padding:12px 10px;font-size:15px;gap:4px}.chess-level{grid-template-columns:60px minmax(0,1fr) 12px;gap:6px}.chess-level>img{width:60px}.chess-level-heading h3{font-size:20px}.chess-colors{gap:8px}}
+
+/* A lighter chess chapter: six little stickers, one setup page, an unframed paper board. */
+:root{--chess-light:oklch(.98 .017 90);--chess-dark:oklch(.84 .048 92);--chess-white:oklch(.995 .006 90);--chess-black:oklch(.34 .018 65);--chess-ink:oklch(.25 .018 65);--chess-mark:color-mix(in oklab,var(--sky) 62%,transparent);--chess-last:color-mix(in oklab,var(--gold) 65%,transparent)}
+.dark{--chess-light:oklch(.53 .027 90);--chess-dark:oklch(.38 .023 90);--chess-mark:color-mix(in oklab,var(--sky) 45%,transparent);--chess-last:color-mix(in oklab,var(--gold) 30%,transparent)}
+.chess-setup-body{padding:0 24px 26px 36px}
+.chess-setup .chess-coach{min-height:65px;margin-bottom:12px;gap:12px}
+.chess-setup .chess-coach>img{width:62px;height:72px;rotate:-4deg}
+.chess-setup .chess-coach .card-bubble{font-size:18px;max-width:230px}
+.chess-setup .chess-section-heading{margin:14px 0 10px}
+.chess-setup .chess-section-heading h2{font-size:24px}
+.chess-level-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 10px}
+.chess-level-tile{position:relative;display:grid;grid-template-columns:1fr auto;gap:1px 4px;align-items:center;padding:6px 8px 10px;min-height:101px;border:1px solid var(--border);border-radius:5px;background:var(--cream);box-shadow:var(--paper-shadow);rotate:-1.5deg}
+.chess-level-tile:nth-child(even){rotate:1.6deg}
+.chess-level-tile.active{background:color-mix(in oklab,var(--sky) 22%,var(--cream));border-color:var(--foreground);box-shadow:var(--control-shadow)}
+.chess-level-tile>img{grid-column:1/-1;width:100%;height:54px;object-fit:contain}
+.chess-level-tile strong{font:400 18px var(--font-display);text-align:left}
+.chess-level-tile>span{font-size:10px;color:var(--muted-foreground)}
+.chess-level-tile>i{grid-column:1/-1;height:4px;background:linear-gradient(to right,var(--sky) var(--fill),var(--muted) var(--fill));border-radius:2px}
+.chess-tile-check{position:absolute;top:5px;right:5px;color:var(--foreground)}
+.chess-level-note{display:flex;flex-direction:column;gap:3px;margin:14px 0 8px;padding-left:10px;border-left:3px solid var(--sky)}
+.chess-level-note b{font:400 22px var(--font-display)}
+.chess-level-note span{font-size:11px;color:var(--muted-foreground)}
+.chess-setup .chess-colors{gap:10px}
+.chess-setup .chess-color{flex-direction:row;align-items:center;justify-content:center;gap:6px;min-height:46px;padding:8px 4px;font-size:11px}
+.chess-setup .chess-color-piece{width:24px;height:24px;flex:none}
+.chess-setup .chess-color-piece svg{width:20px;height:20px}
+.chess-start{width:calc(100% - 4px);justify-content:space-between;rotate:-1deg;margin-top:22px}
+.chess-resume{width:100%;margin:2px 0 10px;rotate:1deg}
+.chess-game .page-header{height:72px;padding:12px 20px 6px 28px}
+.chess-game .page-header h1{font-size:23px;white-space:normal}
+.chess-header-sticker{width:40px;height:48px;object-fit:contain}
+.chess-play{padding:0 16px 28px 24px}
+.chess-game-coach{margin:0 8px 12px;min-height:76px;gap:10px}
+.chess-game-coach>img{width:72px;height:82px;object-fit:contain}
+.chess-game-coach .card-bubble{font-size:18px;padding:9px 12px;rotate:1.5deg}
+.chess-board-wrap{padding:5px;background:var(--secondary);border:1.5px solid var(--foreground);border-radius:3px 5px 4px 3px;box-shadow:var(--paper-shadow);rotate:-.5deg}
+.chess-board{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));aspect-ratio:1;border:1px solid var(--chess-ink)}
+.chess-square{position:relative;display:grid;place-items:center;aspect-ratio:1;min-width:0;min-height:0;isolation:isolate;border:0;padding:0;border-radius:0;transition:none}
+.chess-square.square-light{background:var(--chess-light)}.chess-square.square-dark{background:var(--chess-dark)}
+.chess-square::before{content:"";position:absolute;inset:3px;pointer-events:none;z-index:-1;border-radius:2px;rotate:-3deg}
+.chess-square.last::before{background:var(--chess-last)}
+.chess-square.selected::before,.chess-square.hinted::before{background:var(--chess-mark);border:2px solid var(--ring)}
+.chess-square.in-check::before{background:color-mix(in oklab,var(--destructive) 40%,transparent)}
+.chess-square.target::after{content:"";position:absolute;width:20%;aspect-ratio:1;border:2px solid var(--chess-ink);border-radius:50%;opacity:.45;pointer-events:none}
+.chess-square.capture::after{content:"";position:absolute;inset:2px;border:2px dashed var(--ring);pointer-events:none}
+.chess-piece{width:88%;height:88%;display:block;filter:drop-shadow(1px 2px 0 var(--ink-soft));pointer-events:none}
+.piece-w{fill:var(--chess-white);stroke:var(--chess-ink)}.piece-b{fill:var(--chess-black);stroke:var(--chess-white)}
+.rank-label,.file-label{position:absolute;font:700 9px var(--font-sans);color:var(--chess-ink);z-index:2;pointer-events:none}
+.rank-label{left:2px;top:1px}.file-label{right:2px;bottom:0}
+.chess-tools{display:flex;justify-content:space-between;gap:8px;margin:18px 2px 0}
+.chess-tools .paper-button{flex:1;min-width:0;flex-direction:column;gap:5px;padding:8px 3px;font-size:11px;min-height:58px;rotate:-2deg}
+.chess-tools .paper-button:nth-child(2){rotate:1.5deg}.chess-tools .paper-button:nth-child(3){rotate:-1deg}
+.chess-finish{margin-top:24px;padding-top:12px;border-top:2px solid var(--sky)}
+.chess-finish-title{display:flex;gap:10px;align-items:center}.chess-finish-title svg{color:var(--primary)}
+.chess-finish h2{font:400 32px var(--font-display);margin:0}
+.chess-finish p{font-size:12px;line-height:1.5;color:var(--muted-foreground)}
+.chess-review{margin:18px 0;padding-left:12px;border-left:3px solid var(--gold)}
+.chess-review h3{font:400 24px var(--font-display);margin:0}
+.chess-promotion>div{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.chess-promotion .paper-button{height:64px;padding:4px}
+@media(max-height:670px){.chess-setup .page-header{height:64px}.chess-setup .chess-coach{display:none}.chess-level-tile{min-height:90px}.chess-level-tile>img{height:43px}.chess-game-coach{min-height:56px;margin-bottom:8px}.chess-game-coach>img{height:63px;width:58px}.chess-game-coach .card-bubble{font-size:17px}.chess-tools{margin-top:14px}}
+@media(max-width:360px){.chess-setup-body{padding-left:30px;padding-right:18px}.chess-level-tile{padding-left:6px;padding-right:6px}.chess-level-tile strong{font-size:16px}.chess-setup .chess-color{font-size:10px;gap:3px}.chess-play{padding-left:18px;padding-right:12px}}

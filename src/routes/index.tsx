@@ -1,4 +1,6 @@
 import { ChessSetup, ChessStickers, PawnIcon } from "@/components/chess-setup";
+import { ChessGame } from "@/components/chess-game";
+import { recordChessOutcome, restoreGame, type ChessSession, type ChessOutcome } from "@/lib/chess-game";
 import { CHESS_LEVELS, chessStickerEarned, emptyChessProgress, restoreChessProgress, type ChessLevelId, type ChessColor } from "@/lib/chess-progress";
 import { NotesStack } from "@/components/notes-stack";
 import { createFileRoute } from "@tanstack/react-router";
@@ -89,6 +91,9 @@ function App() {
   const [chessProgress, setChessProgress] = useState(emptyChessProgress);
   const [chessLevel, setChessLevel] = useState<ChessLevelId | null>(null);
   const [chessColor, setChessColor] = useState<ChessColor>("random");
+  const [chessSession, setChessSession] = useState<ChessSession | null>(null);
+  const [playingChess, setPlayingChess] = useState(false);
+  const recordedGames = useRef(new Set<string>());
   const [profile, setProfile] = useState<DemoProfile | null>(null);
   const { screen, turn, go: turnPage, reset: resetPages } = useBookNavigation<Screen>("home");
   const [chatDraft, setChatDraft] = useState("");
@@ -127,6 +132,9 @@ function App() {
         setChessProgress(restoreChessProgress(s.chessProgress));
         if (CHESS_LEVELS.some((l) => l.id === s.chessLevel)) setChessLevel(s.chessLevel);
         if (["white", "black", "random"].includes(s.chessColor)) setChessColor(s.chessColor);
+        if (s.chessSession && typeof s.chessSession.id === "string" && CHESS_LEVELS.some((l) => l.id === s.chessSession.level) && ["w", "b"].includes(s.chessSession.color) && Array.isArray(s.chessSession.moves)) {
+          try { restoreGame(s.chessSession.moves); setChessSession(s.chessSession); if (s.chessSession.recorded) recordedGames.current.add(s.chessSession.id); } catch { /* discard invalid games */ }
+        }
         if (s.profile) { setProfile(s.profile); setTeacher(s.profile.teacher ?? "yuni"); }
         if (Array.isArray(s.messages)) setMessages(restoreMessages(s.messages));
         if (Array.isArray(s.exams)) setExams(s.exams);
@@ -145,9 +153,9 @@ function App() {
     try {
       if (!profile) { localStorage.removeItem(STORE_KEY); return; }
       const msgs = messages;
-      localStorage.setItem(STORE_KEY, JSON.stringify({ profile: { ...profile, teacher, detail, dark }, messages: msgs, exams, progress, topic, detail, dark, sound, solved, chessProgress, chessLevel, chessColor }));
+      localStorage.setItem(STORE_KEY, JSON.stringify({ profile: { ...profile, teacher, detail, dark }, messages: msgs, exams, progress, topic, detail, dark, sound, solved, chessProgress, chessLevel, chessColor, chessSession }));
     } catch { setChatError("Не хватает места в браузере: переписка не сохранена. Освободи место перед обновлением страницы."); }
-  }, [loaded, profile, teacher, messages, exams, progress, topic, detail, dark, sound, solved, chessProgress, chessLevel, chessColor]);
+  }, [loaded, profile, teacher, messages, exams, progress, topic, detail, dark, sound, solved, chessProgress, chessLevel, chessColor, chessSession]);
 
   useEffect(() => { setSoundEnabled(sound); }, [sound]);
   function changeSound(value: boolean) { setSoundEnabled(value); setSound(value); }
@@ -165,8 +173,21 @@ function App() {
     activeRequest.current?.abort();
     setMenuOpen(false);
     setChessProgress(emptyChessProgress()); setChessLevel(null); setChessColor("random");
+    setChessSession(null); setPlayingChess(false); recordedGames.current.clear();
     setProfile(null); setMessages([]); setExams([]); setProgress(emptyProgress);
     setReward(null); setOpenExam(null); setSolved(0); setTopic("Новая тема"); setChatDraft(""); setChatPhoto(undefined); resetPages();
+  }
+
+  function startChess() {
+    setChessSession({ id: crypto.randomUUID(), level: chessLevel ?? "pawn", color: chessColor === "random" ? (Math.random() < .5 ? "w" : "b") : chessColor === "white" ? "w" : "b", moves: [], resigned: false, recorded: false });
+    setPlayingChess(true);
+  }
+  function finishChess(outcome: ChessOutcome) {
+    if (!chessSession || recordedGames.current.has(chessSession.id)) return;
+    recordedGames.current.add(chessSession.id);
+    const today = isoDay(new Date());
+    setChessProgress((current) => recordChessOutcome(current, progress, chessSession.level, outcome, today).stats);
+    setProgress((current) => recordChessOutcome(chessProgress, current, chessSession.level, outcome, today).progress);
   }
 
   async function send(text: string, image?: string) {
@@ -268,7 +289,7 @@ function App() {
         {page === "home" && <Home teacher={teacher} mood={mood} bubble={bubble} name={copy.name} userName={profile.name} average={average} count={exams.length} level={level} streak={progress.streak} menuOpen={menuOpen} setMenuOpen={setMenuOpen}
           onTap={() => say(pick(copy.taps), "happy", 1200)}
           startTopic={() => { setBubble(pick(copy.greetings)); setMood("listen"); go("chat"); }} go={go} />}
-        {page === "chess" && <ChessSetup teacher={teacher} progress={chessProgress} selected={chessLevel} color={chessColor} onSelect={setChessLevel} onColor={setChessColor} onBack={() => { if (chessLevel) setChessLevel(null); else go("home", "back"); }} />}
+        {page === "chess" && (playingChess && chessSession ? <ChessGame key={chessSession.id} teacher={teacher} session={chessSession} stats={chessProgress} onChange={setChessSession} onFinish={finishChess} onExit={() => setPlayingChess(false)} onNew={startChess}/> : <ChessSetup teacher={teacher} progress={chessProgress} selected={chessLevel} color={chessColor} onSelect={setChessLevel} onColor={setChessColor} onBack={() => go("home", "back")} onStart={startChess} {...(chessSession && !chessSession.recorded ? { onResume: () => setPlayingChess(true) } : {})}/>)}
         {page === "chat" && <Chat text={chatDraft} setText={setChatDraft} image={chatPhoto} setImage={setChatPhoto} teacher={teacher} mood={mood} setMood={setMood} bubble={bubble} setBubble={setBubble} messages={messages} typing={typing} solved={teacherReplies(messages) >= MIN_TEACHER_REPLIES ? 1 : 0} send={send} go={go} error={chatError} stop={() => activeRequest.current?.abort()}
           early={() => { say("Рано!", "sad"); setMessages((o) => [...o, { from: "teacher", text: "Мы ещё толком ничего не разобрали — давай сначала разберём тему, а потом тест!" }]); }}
           startQuiz={startQuiz} />}
@@ -278,7 +299,7 @@ function App() {
         {page === "history" && <HistoryScreen items={exams} average={average} go={go} open={(e) => { setOpenExam(e); go("exam"); }} />}
         {page === "exam" && openExam && <ExamDetail exam={openExam} go={go} />}
         {page === "profile" && <ProfileScreen chessProgress={chessProgress} profile={profile} progress={progress} items={exams} average={average} studied={exams.length} go={go} open={(e) => { setOpenExam(e); go("exam"); }} />}
-        {page === "settings" && <SettingsScreen name={profile.name} setName={(n) => setProfile((p) => p && { ...p, name: n })} teacher={teacher} setTeacher={setTeacher} sound={sound} setSound={changeSound} detail={detail} setDetail={setDetail} dark={dark} setDark={setDark} logout={logout} reset={() => { setChessProgress(emptyChessProgress()); setExams([]); setProgress(emptyProgress); setReward(null); }} go={go} />}
+        {page === "settings" && <SettingsScreen name={profile.name} setName={(n) => setProfile((p) => p && { ...p, name: n })} teacher={teacher} setTeacher={setTeacher} sound={sound} setSound={changeSound} detail={detail} setDetail={setDetail} dark={dark} setDark={setDark} logout={logout} reset={() => { setChessSession(null); setPlayingChess(false); setChessProgress(emptyChessProgress()); setExams([]); setProgress(emptyProgress); setReward(null); }} go={go} />}
           </div>;
         })}
         </div>

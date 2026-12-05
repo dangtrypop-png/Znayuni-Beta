@@ -18,8 +18,8 @@ export function ChessGame({ teacher, session, stats, onChange, onFinish, onExit,
 }) {
   const game = useMemo(() => restoreGame(session.moves), [session.moves]);
   const engine = useRef<ChessEngine | null>(null);
-  const playerEval = useRef(0);
   const thinkingFor = useRef("");
+  const [retry, setRetry] = useState(0);
   const [selected, setSelected] = useState<Square | null>(null);
   const [promotion, setPromotion] = useState<{ from: Square; to: Square } | null>(null);
   const [mood, setMood] = useState<Mood>("wait");
@@ -70,10 +70,10 @@ export function ChessGame({ teacher, session, stats, onChange, onFinish, onExit,
         const randomMove = Math.random() < config.random ? moves[Math.floor(Math.random() * moves.length)] : undefined;
         const chosen = randomMove ? uciMove(randomMove) : answer.best;
         const after = restoreGame(session.moves); after.move({ from: chosen.slice(0, 2), to: chosen.slice(2, 4), promotion: chosen[4] ?? "q" });
-        const check = await engine.current.search(after.fen());
         if (cancelled) return;
-        playerEval.current = sideScore(check.score);
-        onChange({ ...session, moves: [...session.moves, after.history().at(-1)!] });
+        const san = after.history().at(-1);
+        if (!san) throw new Error("Соперник не сделал ход.");
+        onChange({ ...session, moves: [...session.moves, san] });
         say(after.isCheck() ? "Шах! Защищай короля." : "Твой ход.", "wait");
       } catch (e) { if (!cancelled) { thinkingFor.current = ""; setError(e instanceof Error ? e.message : "Соперник не ответил."); say("Ой, соперник споткнулся.", "sad"); } }
       finally { if (!cancelled) setThinking(false); }
@@ -81,10 +81,10 @@ export function ChessGame({ teacher, session, stats, onChange, onFinish, onExit,
     void run();
     return () => { cancelled = true; thinkingFor.current = ""; };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [session.moves.length, outcome]);
+  }, [session.moves.length, outcome, retry]);
 
   async function play(move: { from: Square; to: Square; promotion?: PieceSymbol }) {
-    const before = playerEval.current; const fenBefore = game.fen();
+    const fenBefore = game.fen();
     const next = restoreGame(session.moves);
     let made: Move;
     try { made = next.move(move); } catch { return; }
@@ -93,7 +93,7 @@ export function ChessGame({ teacher, session, stats, onChange, onFinish, onExit,
     if (!engine.current || next.isGameOver()) return;
     try {
       const [after, best] = await Promise.all([engine.current.search(next.fen()), engine.current.search(fenBefore)]);
-      const loss = Math.max(0, before - sideScore(after.score));
+      const loss = Math.max(0, sideScore(best.score) - sideScore(after.score));
       const quality = moveQuality(loss);
       if (!next.isGameOver()) say(quality.label, quality.mood);
       if (loss >= 120 && best.best && best.best !== uciMove(made)) {
@@ -149,14 +149,14 @@ export function ChessGame({ teacher, session, stats, onChange, onFinish, onExit,
           const square = `${file}${rank}` as Square; const piece = game.get(square); const move = legal.find((m) => m.to === square);
           const dark = (files.indexOf(file) + rank) % 2 === 1;
           const hinted = hint?.step === 2 && hint.fen === game.fen() && (hint.move.slice(2, 4) === square || hint.move.slice(0, 2) === square);
-          return <button key={square} type="button" className={["chess-square", dark ? "dark" : "light", selected === square && "selected", (last?.from === square || last?.to === square) && "last", move && (piece ? "capture" : "target"), hinted && "hinted", piece?.type === "k" && piece.color === game.turn() && game.isCheck() && "in-check"].filter(Boolean).join(" ")}
+          return <Button key={square} variant="bare" size="bare" type="button" className={["chess-square", dark ? "square-dark" : "square-light", selected === square && "selected", (last?.from === square || last?.to === square) && "last", move && (piece ? "capture" : "target"), hinted && "hinted", piece?.type === "k" && piece.color === game.turn() && game.isCheck() && "in-check"].filter(Boolean).join(" ")}
             aria-label={`${square}${piece ? `, ${piece.color === "w" ? "белый" : "чёрный"} ${pieceNames[piece.type]}` : ""}`} onClick={() => tap(square)}>
             {piece && <ChessPiece type={piece.type} color={piece.color}/>}
             {file === cols[0] && <span className="rank-label">{rank}</span>}{rank === ranks.at(-1) && <span className="file-label">{file}</span>}
-          </button>;
+          </Button>;
         }))}
       </div></div>
-      {error && <p className="onboarding-error chat-error" role="alert">{error}</p>}
+      {error && <div role="alert"><p className="onboarding-error chat-error">{error}</p><Button variant="outline" onClick={() => { setError(""); setRetry((r) => r + 1); }}>Попробовать снова</Button></div>}
       {!outcome ? <div className="chess-tools">
         <Button variant="soft" onClick={askHint} disabled={!myTurn || thinking}><Lightbulb size={18}/>{hint?.step === 1 && hint.fen === game.fen() ? "Показать" : "Подсказка"}</Button>
         <Button variant="soft" onClick={undo} disabled={thinking || !session.moves.length}><RotateCcw size={18}/>Отменить</Button>
@@ -164,8 +164,8 @@ export function ChessGame({ teacher, session, stats, onChange, onFinish, onExit,
       </div> : <div className={`chess-finish ${outcome}`}>
         <div className="chess-finish-title">{outcome === "wins" ? <Trophy/> : <Sparkles/>}<h2>{outcomeCopy[outcome]}</h2></div>
         {freshSticker && <div className="reward-sticker"><img src={level.art} alt={level.sticker}/><span><b>Новая наклейка!</b><br/>{level.sticker} в блокноте</span></div>}
-        <p>Без XP за партию — зато она засчитана в огонёк. {level.name}: {stats[session.level].wins}/{CHESS_STICKER_WINS} побед.</p>
-        <div className="chess-review"><h3>Разбор</h3>{review.length ? review.map((r) => <p key={`${r.san}-${r.better}`}><b>{r.san}</b> — {r.label} Лучше: <b>{r.better}</b>.</p>) : <p>Грубых ошибок не замечено — так держать!</p>}</div>
+        <p>Огонёк поддержан · +0 XP<br/>{level.name}: {stats[session.level].wins}/{CHESS_STICKER_WINS} побед.</p>
+        <div className="chess-review"><h3>Разбор</h3>{review.length ? review.map((r) => <p key={`${r.san}-${r.better}`}><b>{r.san}</b> — {r.label} Лучше: <b>{r.better}</b>.</p>) : <p>Старайся развивать фигуры, защищать короля и проверять угрозы перед каждым ходом.</p>}</div>
         <Button variant="primary" size="lg" className="w-full" onClick={onNew}>Новая партия</Button>
       </div>}
     </main>
