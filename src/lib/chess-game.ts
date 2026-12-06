@@ -1,10 +1,11 @@
 import { Chess, type Color, type Move } from "chess.js";
 import { nextStreak } from "@/lib/rules";
 import { withBadges, type Progress } from "@/lib/progress";
+import type { ChessMoment } from "@/lib/chess-review";
 import type { ChessLevelId, ChessProgress } from "@/lib/chess-progress";
 
 export type ChessOutcome = "wins" | "losses" | "draws";
-export type ChessSession = { id: string; level: ChessLevelId; color: Color; moves: string[]; resigned: boolean; recorded: boolean };
+export type ChessSession = { id: string; level: ChessLevelId; color: Color; moves: string[]; resigned: boolean; recorded: boolean; review?: ChessMoment[] };
 export function restoreGame(moves: string[]) {
   const game = new Chess();
   for (const move of moves) game.move(move);

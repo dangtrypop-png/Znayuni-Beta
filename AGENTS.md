@@ -24,3 +24,6 @@
 - Keep chess setup and sticker views in a shared internal-screen component with browser-safe chess catalog/progress helpers; persist per-level statistics and preferences in the existing versioned app state to avoid splitting navigation or storage.
 - Use chess.js for rules and replayable SAN histories, lazy-load the single-threaded Stockfish WASM worker for chess games, and keep sessions in the existing App storage; this preserves legality, reloads, and mobile performance without server dependencies.
 - Keep chess result accounting in a pure helper and guard each session against repeated recording; this keeps statistics and streaks consistent across re-renders.
+- Keep daily goals and resolved learning errors in the versioned App state, with pure reward/resolution helpers; goal rewards must be granted once per calendar day and mistakes disappear only after a correct retry.
+- Replay stable chess piece identities in a board overlay and keep timeline/practice positions separate from the saved game; animation, browsing and correction must never alter results or progress.
+- Analyse the full saved chess history after a game and persist up to three chronological key moments; derive explanations from legal moves rather than inventing tactical claims.

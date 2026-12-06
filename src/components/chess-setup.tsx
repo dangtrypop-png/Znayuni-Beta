@@ -16,23 +16,23 @@ export function ChessSetup({ teacher, progress, selected, color, onSelect, onCol
   return <section className="screen content-screen chess-setup">
     <header className="page-header"><Button variant="soft" size="icon" aria-label="Назад" onClick={onBack}><ArrowLeft/></Button><h1>Шахматы</h1><PawnIcon/></header>
     <main className="content-body chess-setup-body">
-      <div className="chess-coach"><img src={characterImages[teacher].happy} alt={teacher === "yuni" ? "Юни" : "Рэй"}/><div className="card-bubble">Выбирай соперника — и сразу в бой!</div></div>
+      <div className="chess-coach"><img src={characterImages[teacher].happy} alt={teacher === "yuni" ? "Юни" : "Рэй"}/><div className="card-bubble">Не спеши. Выберем соперника по силам?</div></div>
       {onResume && <Button variant="outline" className="chess-resume" onClick={onResume}><Play size={18}/>Продолжить партию</Button>}
       <div className="chess-section-heading"><h2>Соперник</h2><span>{level.elo} Elo</span></div>
       <div className="chess-level-grid" role="radiogroup" aria-label="Уровень соперника">{CHESS_LEVELS.map((item) => {
         const wins = Math.min(progress[item.id].wins, CHESS_STICKER_WINS); const earned = chessStickerEarned(progress, item.id);
-        return <Button key={item.id} variant="bare" size="bare" role="radio" aria-checked={level.id === item.id} className={`chess-level-tile ${level.id === item.id ? "active" : ""} ${earned ? "earned" : ""}`} onClick={() => onSelect(item.id)}>
-          <img src={item.art} alt=""/><strong>{item.sticker}</strong><span>{item.elo}</span><i style={{ ["--fill" as string]: `${wins * 10}%` }} aria-label={`${wins} из ${CHESS_STICKER_WINS} побед`}/>
+        return <Button key={item.id} variant="bare" size="bare" role="radio" title={`${item.name}, ${item.elo} Elo`} aria-checked={level.id === item.id} className={`chess-level-tile ${level.id === item.id ? "active" : ""} ${earned ? "earned" : ""}`} onClick={() => onSelect(item.id)}>
+          <img src={item.art} alt=""/><strong>{item.sticker}</strong><span>{item.elo}</span><small className="chess-level-name">{item.name}</small><i style={{ ["--fill" as string]: `${wins * 10}%` }} aria-label={`${wins} из ${CHESS_STICKER_WINS} побед`}/>
           {level.id === item.id && <Check className="chess-tile-check" size={15}/>}
         </Button>;
       })}</div>
-      <div className="chess-level-note"><b>{level.name}</b><span>{stats.wins} побед · {stats.losses} поражений · {stats.draws} ничьих</span><span>{chessStickerEarned(progress, level.id) ? "Наклейка уже в блокноте" : `${Math.min(stats.wins, CHESS_STICKER_WINS)}/${CHESS_STICKER_WINS} побед до наклейки «${level.sticker}»`}</span></div>
+      <div className="chess-level-note"><b>{level.name} · {level.elo} Elo</b><span>{stats.wins} побед · {stats.losses} поражений · {stats.draws} ничьих</span><span>{chessStickerEarned(progress, level.id) ? "Наклейка уже в блокноте" : `${Math.min(stats.wins, CHESS_STICKER_WINS)}/${CHESS_STICKER_WINS} побед до наклейки «${level.sticker}»`}</span></div>
       <div className="chess-section-heading"><h2>Твои фигуры</h2></div>
       <div className="chess-colors" role="radiogroup" aria-label="Цвет фигур">
         {([['white', 'Белые'], ['black', 'Чёрные'], ['random', 'Случайно']] as const).map(([value, label]) => <Button key={value} variant="bare" size="bare" role="radio" className={`chess-color ${color === value ? 'active' : ''}`} aria-checked={color === value} onClick={() => onColor(value)}>
           {value === 'random' ? <Shuffle size={22}/> : <span className={`chess-color-piece ${value}`}><PawnIcon/></span>}<span>{label}</span></Button>)}
       </div>
-      <Button variant="primary" size="lg" className="chess-start" onClick={onStart}>{onResume ? "Начать новую" : "Играть"}<Play size={20}/></Button>
+      <Button variant="primary" size="lg" className="chess-start" onClick={onStart}>{onResume ? "Новая партия" : "Играть"}<Play size={20}/></Button>
     </main>
   </section>;
 }

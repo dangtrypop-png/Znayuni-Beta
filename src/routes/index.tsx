@@ -1,3 +1,5 @@
+import { LearningMistakes } from "@/components/learning-mistakes";
+import { DAILY_QUESTS, completeQuest, pendingMistakes, resolveMistake, restoreDaily, welcomeCopy, type QuestId, type LearningMistake } from "@/lib/daily-learning";
 import { ChessSetup, ChessStickers, PawnIcon } from "@/components/chess-setup";
 import { ChessGame } from "@/components/chess-game";
 import { recordChessOutcome, restoreGame, type ChessSession, type ChessOutcome } from "@/lib/chess-game";
@@ -61,7 +63,7 @@ export const Route = createFileRoute("/")({
   component: App,
 });
 
-type Screen = "chess" | "home" | "chat" | "quiz" | "result" | "streak" | "history" | "exam" | "settings" | "profile";
+type Screen = "mistakes" | "chess" | "home" | "chat" | "quiz" | "result" | "streak" | "history" | "exam" | "settings" | "profile";
 type Reward = { fromPct: number; toPct: number; xp: number; score: number; streak: number; last: string; grew: boolean; up: boolean; level: number; badges: Badge[] };
 type Message = TutorMessage;
 type ExamAnswer = { question: string; options: string[]; user: string | null; correct: string };
@@ -119,6 +121,32 @@ function App() {
   const [openExam, setOpenExam] = useState<Exam | null>(null);
   const [questions, setQuestions] = useState<QuizQuestion[]>([]);
   const [quizLoading, setQuizLoading] = useState(false);
+  const [daily, setDaily] = useState(() => restoreDaily(null));
+  const dailyRef = useRef(daily);
+  const [resolved, setResolved] = useState<string[]>([]);
+  const [activeMistake, setActiveMistake] = useState<string | null>(null);
+  const [clock, setClock] = useState<Date | null>(null);
+  useEffect(() => { setClock(new Date()); const timer = setInterval(() => setClock(new Date()), 60000); return () => clearInterval(timer); }, []);
+  const mistakes = pendingMistakes(exams, resolved);
+  const today = clock ? isoDay(clock) : "";
+  const dailyDone = daily.day === today ? daily.done : [];
+  function markQuest(id: QuestId, award = true) {
+    const result = completeQuest(dailyRef.current, id, isoDay(new Date()));
+    dailyRef.current = result.state; setDaily(result.state);
+    if (award && result.xp) setProgress((p) => withBadges({ ...p, xp: p.xp + result.xp }).next);
+    return result.xp;
+  }
+  function openMistake(id: string | null = null) { setActiveMistake(id); go("mistakes"); }
+  function explainMistake(mistake: LearningMistake) {
+    go("chat");
+    void send(`Давай разберём мою ошибку по теме «${mistake.topic}». Вопрос: ${mistake.question}. Я ответил: ${mistake.user ?? "не ответил"}. Правильный ответ: ${mistake.correct}. Объясни, почему, и дай похожую задачу для закрепления.`);
+  }
+  useEffect(() => {
+    if (screen !== "home" || !clock || !profile) return;
+    setBubble(welcomeCopy(clock.getHours(), mistakes.length, dailyDone.length === DAILY_QUESTS.length, progress.streak));
+    setMood(mistakes.length ? "listen" : dailyDone.length === DAILY_QUESTS.length ? "happy" : "wait");
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [screen, clock?.getHours(), clock ? isoDay(clock) : "", mistakes.length, dailyDone.length, profile?.name, teacher]);
 
   const sending = useRef(false);
   const activeRequest = useRef<AbortController | null>(null);
@@ -130,6 +158,8 @@ function App() {
       if (raw) {
         const s = JSON.parse(raw);
         setChessProgress(restoreChessProgress(s.chessProgress));
+        const savedDaily = restoreDaily(s.daily); dailyRef.current = savedDaily; setDaily(savedDaily);
+        if (Array.isArray(s.resolved)) setResolved(s.resolved.filter((id: unknown) => typeof id === "string"));
         if (CHESS_LEVELS.some((l) => l.id === s.chessLevel)) setChessLevel(s.chessLevel);
         if (["white", "black", "random"].includes(s.chessColor)) setChessColor(s.chessColor);
         if (s.chessSession && typeof s.chessSession.id === "string" && CHESS_LEVELS.some((l) => l.id === s.chessSession.level) && ["w", "b"].includes(s.chessSession.color) && Array.isArray(s.chessSession.moves)) {
@@ -153,9 +183,9 @@ function App() {
     try {
       if (!profile) { localStorage.removeItem(STORE_KEY); return; }
       const msgs = messages;
-      localStorage.setItem(STORE_KEY, JSON.stringify({ profile: { ...profile, teacher, detail, dark }, messages: msgs, exams, progress, topic, detail, dark, sound, solved, chessProgress, chessLevel, chessColor, chessSession }));
+      localStorage.setItem(STORE_KEY, JSON.stringify({ profile: { ...profile, teacher, detail, dark }, messages: msgs, exams, progress, topic, detail, dark, sound, solved, chessProgress, chessLevel, chessColor, chessSession, daily, resolved }));
     } catch { setChatError("Не хватает места в браузере: переписка не сохранена. Освободи место перед обновлением страницы."); }
-  }, [loaded, profile, teacher, messages, exams, progress, topic, detail, dark, sound, solved, chessProgress, chessLevel, chessColor, chessSession]);
+  }, [loaded, profile, teacher, messages, exams, progress, topic, detail, dark, sound, solved, chessProgress, chessLevel, chessColor, chessSession, daily, resolved]);
 
   useEffect(() => { setSoundEnabled(sound); }, [sound]);
   function changeSound(value: boolean) { setSoundEnabled(value); setSound(value); }
@@ -174,6 +204,7 @@ function App() {
     setMenuOpen(false);
     setChessProgress(emptyChessProgress()); setChessLevel(null); setChessColor("random");
     setChessSession(null); setPlayingChess(false); recordedGames.current.clear();
+    setDaily(restoreDaily(null)); dailyRef.current = restoreDaily(null); setResolved([]); setActiveMistake(null);
     setProfile(null); setMessages([]); setExams([]); setProgress(emptyProgress);
     setReward(null); setOpenExam(null); setSolved(0); setTopic("Новая тема"); setChatDraft(""); setChatPhoto(undefined); resetPages();
   }
@@ -188,6 +219,7 @@ function App() {
     const today = isoDay(new Date());
     setChessProgress((current) => recordChessOutcome(current, progress, chessSession.level, outcome, today).stats);
     setProgress((current) => recordChessOutcome(chessProgress, current, chessSession.level, outcome, today).progress);
+    markQuest("chess");
   }
 
   async function send(text: string, image?: string) {
@@ -212,7 +244,7 @@ function App() {
         setMessages([...next, { from: "teacher", text: answer }]);
       }
       if (!answer.trim()) throw new Error("Учитель не дал ответа на этот вопрос.");
-      if (!controller.signal.aborted) sfx.message();
+      if (!controller.signal.aborted) { sfx.message(); markQuest("question"); }
       say("Ясно!", "happy");
     } catch (error) {
       if (!controller.signal.aborted) { setChatError(error instanceof Error ? error.message : "Нет связи с учителем."); say("Ой…", "sad"); }
@@ -247,12 +279,12 @@ function App() {
       const all = [...picks]; all[questionIndex] = selected;
       const answers: ExamAnswer[] = questions.map((q, i) => ({
         question: q.text, options: q.answers,
-        user: all[i] != null ? q.answers[all[i]!] ?? null : null,
-        correct: q.answers[q.correct]!,
+        user: all[i] != null ? q.answers[all[i] ?? -1] ?? null : null,
+        correct: q.answers[q.correct] ?? "",
       }));
       const correct = answers.filter((a) => a.user === a.correct).length;
       const score = gradeOf(correct, questions.length);
-      const xp = xpFor(correct);
+      const xp = xpFor(correct) + (score >= 3 ? markQuest("exam", false) : 0);
       const today = isoDay(new Date());
       const before = progress;
       const { streak, best } = nextStreak(before.last || null, before.streak, before.maxStreak, today);
@@ -287,8 +319,10 @@ function App() {
           const outgoing = page !== screen;
           return <div key={page} data-page={page} className={`book-page ${outgoing ? "page-outgoing" : "page-current"}`} inert={outgoing || Boolean(turn)} aria-hidden={outgoing || undefined}>
         {page === "home" && <Home teacher={teacher} mood={mood} bubble={bubble} name={copy.name} userName={profile.name} average={average} count={exams.length} level={level} streak={progress.streak} menuOpen={menuOpen} setMenuOpen={setMenuOpen}
+          dailyDone={dailyDone} mistakes={mistakes} openMistake={openMistake}
           onTap={() => say(pick(copy.taps), "happy", 1200)}
           startTopic={() => { setBubble(pick(copy.greetings)); setMood("listen"); go("chat"); }} go={go} />}
+        {page === "mistakes" && <LearningMistakes teacher={teacher} mistakes={mistakes} initialId={activeMistake} onResolve={(mistake, answer) => setResolved((r) => resolveMistake(r, mistake, answer))} onExplain={explainMistake} onBack={() => go("home", "back")}/>}
         {page === "chess" && (playingChess && chessSession ? <ChessGame key={chessSession.id} teacher={teacher} session={chessSession} stats={chessProgress} onChange={setChessSession} onFinish={finishChess} onExit={() => setPlayingChess(false)} onNew={startChess}/> : <ChessSetup teacher={teacher} progress={chessProgress} selected={chessLevel} color={chessColor} onSelect={setChessLevel} onColor={setChessColor} onBack={() => go("home", "back")} onStart={startChess} {...(chessSession && !chessSession.recorded ? { onResume: () => setPlayingChess(true) } : {})}/>)}
         {page === "chat" && <Chat text={chatDraft} setText={setChatDraft} image={chatPhoto} setImage={setChatPhoto} teacher={teacher} mood={mood} setMood={setMood} bubble={bubble} setBubble={setBubble} messages={messages} typing={typing} solved={teacherReplies(messages) >= MIN_TEACHER_REPLIES ? 1 : 0} send={send} go={go} error={chatError} stop={() => activeRequest.current?.abort()}
           early={() => { say("Рано!", "sad"); setMessages((o) => [...o, { from: "teacher", text: "Мы ещё толком ничего не разобрали — давай сначала разберём тему, а потом тест!" }]); }}
@@ -298,8 +332,8 @@ function App() {
         {page === "streak" && reward && <StreakScreen teacher={teacher} reward={reward} next={() => go("home")} />}
         {page === "history" && <HistoryScreen items={exams} average={average} go={go} open={(e) => { setOpenExam(e); go("exam"); }} />}
         {page === "exam" && openExam && <ExamDetail exam={openExam} go={go} />}
-        {page === "profile" && <ProfileScreen chessProgress={chessProgress} profile={profile} progress={progress} items={exams} average={average} studied={exams.length} go={go} open={(e) => { setOpenExam(e); go("exam"); }} />}
-        {page === "settings" && <SettingsScreen name={profile.name} setName={(n) => setProfile((p) => p && { ...p, name: n })} teacher={teacher} setTeacher={setTeacher} sound={sound} setSound={changeSound} detail={detail} setDetail={setDetail} dark={dark} setDark={setDark} logout={logout} reset={() => { setChessSession(null); setPlayingChess(false); setChessProgress(emptyChessProgress()); setExams([]); setProgress(emptyProgress); setReward(null); }} go={go} />}
+        {page === "profile" && <ProfileScreen mistakeCount={mistakes.length} openMistakes={() => openMistake()} chessProgress={chessProgress} profile={profile} progress={progress} items={exams} average={average} studied={exams.length} go={go} open={(e) => { setOpenExam(e); go("exam"); }} />}
+        {page === "settings" && <SettingsScreen name={profile.name} setName={(n) => setProfile((p) => p && { ...p, name: n })} teacher={teacher} setTeacher={setTeacher} sound={sound} setSound={changeSound} detail={detail} setDetail={setDetail} dark={dark} setDark={setDark} logout={logout} reset={() => { setDaily(restoreDaily(null)); dailyRef.current = restoreDaily(null); setResolved([]); setChessSession(null); setPlayingChess(false); setChessProgress(emptyChessProgress()); setExams([]); setProgress(emptyProgress); setReward(null); }} go={go} />}
           </div>;
         })}
         </div>
@@ -309,8 +343,9 @@ function App() {
   );
 }
 
-function Home({ teacher, mood, bubble, name, userName, average, count, level, streak, menuOpen, setMenuOpen, onTap, startTopic, go }: { teacher: Teacher; mood: Mood; bubble: string; name: string; userName: string; average: string; count: number; level: number; streak: number; menuOpen: boolean; setMenuOpen: (v: boolean) => void; onTap: () => void; startTopic: () => void; go: (s: Screen, direction?: BookDirection) => void }) {
+function Home({ dailyDone, mistakes, openMistake, teacher, mood, bubble, name, userName, average, count, level, streak, menuOpen, setMenuOpen, onTap, startTopic, go }: { dailyDone: QuestId[]; mistakes: LearningMistake[]; openMistake: (id: string | null) => void; teacher: Teacher; mood: Mood; bubble: string; name: string; userName: string; average: string; count: number; level: number; streak: number; menuOpen: boolean; setMenuOpen: (v: boolean) => void; onTap: () => void; startTopic: () => void; go: (s: Screen, direction?: BookDirection) => void }) {
   const [jump, setJump] = useState(0);
+  const [questsOpen, setQuestsOpen] = useState(false);
   return <section className="screen home-screen">
     <header className="topbar entrance">
       <Button variant="bare" size="bare" aria-label="Профиль" className={`lvl-avatar lvl-${level}`} onClick={() => go("profile")}>{(userName.trim()[0] ?? name[0] ?? "Я").toUpperCase()}<em>{level}</em></Button>
@@ -337,6 +372,10 @@ function Home({ teacher, mood, bubble, name, userName, average, count, level, st
         <Button variant="bare" size="bare" className="chip" onClick={() => go("history")}><Star size={16}/><strong>{average}</strong><span>оценка</span></Button>
       </div>
       <div className="home-actions"><Button variant="primary" size="lg" className="press" onClick={startTopic}>Новая тема <span className="cta-arrow"><ChevronRight size={20}/></span></Button><Button variant="soft" size="icon" className="home-chess-button" title="Шахматы" aria-label="Шахматы" onClick={() => go("chess")}><PawnIcon/></Button></div>
+      {mistakes[0] && <Button variant="bare" size="bare" className="home-mistake" onClick={() => openMistake(mistakes[0]?.id ?? null)}><RotateCcw size={18}/><span><strong>Давай поработаем над этой ошибкой</strong><small>{mistakes[0].topic} · {mistakes.length} не разобрано</small></span><ChevronRight size={18}/></Button>}
+      <div className="daily-section"><Button variant="bare" size="bare" className="daily-toggle" aria-expanded={questsOpen} onClick={() => setQuestsOpen((v) => !v)}><Sparkles size={18}/><strong>Цели дня</strong><span>{dailyDone.length}/3</span><ChevronRight size={16} className={questsOpen ? "expanded" : ""}/></Button>
+        {questsOpen && <div className="daily-list entrance">{DAILY_QUESTS.map((q) => <Button variant="bare" size="bare" key={q.id} className={`daily-row ${dailyDone.includes(q.id) ? "done" : ""}`} onClick={() => { if (dailyDone.includes(q.id)) return; if (q.id === "chess") go("chess"); else if (q.id === "question") startTopic(); else go("chat"); }}><span className="quest-check">{dailyDone.includes(q.id) ? <Check size={14}/> : <span/>}</span><span>{q.label}</span><small>{dailyDone.includes(q.id) ? "Готово" : `+${q.xp} XP`}</small></Button>)}</div>}
+      </div>
       <div className="page-colophon"><span>{"\n"}</span><span>{"\n"}</span></div>
     </footer>
   </section>;
@@ -474,7 +513,7 @@ function ExamRowView({ e, i, open }: { e: Exam; i: number; open: (e: Exam) => vo
   return <Button variant="bare" size="bare" className="history-row entrance" style={{ animationDelay: `${i * 50}ms` }} onClick={() => open(e)}><div className="history-icon"><Check/></div><div><strong>{e.topic}</strong><span>{dateOf(e.date)}</span></div><b>{e.score}</b></Button>;
 }
 
-function ProfileScreen({ chessProgress, profile, progress, items, average, studied, go, open }: { chessProgress: ReturnType<typeof emptyChessProgress>; profile: DemoProfile; progress: Progress; items: Exam[]; average: string; studied: number; go: (s: Screen, direction?: BookDirection) => void; open: (e: Exam) => void }) {
+function ProfileScreen({ mistakeCount, openMistakes, chessProgress, profile, progress, items, average, studied, go, open }: { mistakeCount: number; openMistakes: () => void; chessProgress: ReturnType<typeof emptyChessProgress>; profile: DemoProfile; progress: Progress; items: Exam[]; average: string; studied: number; go: (s: Screen, direction?: BookDirection) => void; open: (e: Exam) => void }) {
   const { lvl, pct, left } = levelProgress(progress.xp);
   const earned = BADGES.filter((b) => progress.badges.includes(b.id)).length + CHESS_LEVELS.filter((l) => chessStickerEarned(chessProgress, l.id)).length;
   return <section className="screen content-screen notebook-screen"><BackHeader title="Мой блокнот" onBack={() => go("home", "back")} /><main className={`content-body notebook lvl-${lvl}`}>
@@ -489,6 +528,7 @@ function ProfileScreen({ chessProgress, profile, progress, items, average, studi
     <div className="stat-grid">
       {[[studied, "тем изучено"], [progress.maxStreak, "макс. стрик"], [progress.streak, "стрик сейчас"], [average, "средняя оценка"]].map(([v, l], i) => <div key={l as string} className={`stat note note-${i + 1}`} style={{ animationDelay: `${i * 50}ms` }}><strong>{v}</strong><span>{l}</span></div>)}
     </div>
+    <Button variant="outline" className="notebook-mistakes" onClick={openMistakes}><RotateCcw size={18}/>Работа над ошибками <b>{mistakeCount}</b><ChevronRight size={18}/></Button>
     <div className="pencil-title"><h3>История экзаменов</h3><span>{items.length} записей</span></div>
     <div className="history-paper">{items.length ? items.slice(0, 5).map((e, i) => <ExamRowView key={e.id} e={e} i={i} open={open}/>) : <div className="empty-state"><Sparkles/><p>Здесь появится твоя первая запись после темы.</p></div>}</div>
     <div className="pencil-title sticker-title"><h3>Коллекция наклеек</h3><span>{earned}/{BADGES.length + CHESS_LEVELS.length}</span></div>
