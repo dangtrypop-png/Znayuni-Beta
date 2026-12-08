@@ -1,4 +1,4 @@
-import { ArrowLeft, Check, Play, Shuffle } from "lucide-react";
+import { ArrowLeft, BookOpen, Check, Play, Shuffle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { characterImages, type Teacher } from "@/lib/characters";
 import { CHESS_LEVELS, CHESS_STICKER_WINS, chessStickerEarned, type ChessProgress, type ChessLevelId, type ChessColor } from "@/lib/chess-progress";
@@ -7,9 +7,9 @@ export function PawnIcon() {
   return <svg width="28" height="28" viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true"><circle cx="16" cy="7" r="4"/><path d="M11 13h10l-2 4 3 8H10l3-8zM8 25h16v4H8z" fill="currentColor" fillOpacity=".15"/></svg>;
 }
 
-export function ChessSetup({ teacher, progress, selected, color, onSelect, onColor, onBack, onStart, onResume }: {
+export function ChessSetup({ teacher, progress, selected, color, onSelect, onColor, onBack, onStart, onResume, onStudy }: {
   teacher: Teacher; progress: ChessProgress; selected: ChessLevelId | null; color: ChessColor;
-  onSelect: (level: ChessLevelId | null) => void; onColor: (color: ChessColor) => void; onBack: () => void; onStart: () => void; onResume?: () => void;
+  onSelect: (level: ChessLevelId | null) => void; onColor: (color: ChessColor) => void; onBack: () => void; onStart: () => void; onResume?: () => void; onStudy?: () => void;
 }) {
   const level = CHESS_LEVELS.find((l) => l.id === selected) ?? CHESS_LEVELS[0];
   const stats = progress[level.id];
@@ -18,6 +18,7 @@ export function ChessSetup({ teacher, progress, selected, color, onSelect, onCol
     <main className="content-body chess-setup-body">
       <div className="chess-coach"><img src={characterImages[teacher].happy} alt={teacher === "yuni" ? "Юни" : "Рэй"}/><div className="card-bubble">Не спеши. Выберем соперника по силам?</div></div>
       {onResume && <Button variant="outline" className="chess-resume" onClick={onResume}><Play size={18}/>Продолжить партию</Button>}
+      {onStudy && <Button variant="outline" className="chess-resume" onClick={onStudy}><BookOpen size={18}/>Разобрать последнюю партию</Button>}
       <div className="chess-section-heading"><h2>Соперник</h2><span>{level.elo} Elo</span></div>
       <div className="chess-level-grid" role="radiogroup" aria-label="Уровень соперника">{CHESS_LEVELS.map((item) => {
         const wins = Math.min(progress[item.id].wins, CHESS_STICKER_WINS); const earned = chessStickerEarned(progress, item.id);

@@ -26,4 +26,5 @@
 - Keep chess result accounting in a pure helper and guard each session against repeated recording; this keeps statistics and streaks consistent across re-renders.
 - Keep daily goals and resolved learning errors in the versioned App state, with pure reward/resolution helpers; goal rewards must be granted once per calendar day and mistakes disappear only after a correct retry.
 - Replay stable chess piece identities in a board overlay and keep timeline/practice positions separate from the saved game; animation, browsing and correction must never alter results or progress.
-- Analyse the full saved chess history after a game and persist up to three chronological key moments; derive explanations from legal moves rather than inventing tactical claims.
+- Analyse every ply of both sides once after a game, persist per-move grades plus three personal key moments, and keep study/alternative positions separate from the saved game; explanations must derive from legal positions, not invented tactics.
+- Request optional chess AI explanations only from the visible study control, validate the replay and recommendation server-side, stream through the Gateway SDK and cache completed notes per ply in the existing session; this avoids automatic paid calls and keeps secrets off the board.
